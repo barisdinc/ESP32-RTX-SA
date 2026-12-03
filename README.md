@@ -156,6 +156,37 @@ example from an LNB whose local oscillator is changed to 8089.5 MHz. With **QO-1
 
 The times are `QO_SEND_TICKS` and `QO_LISTEN_TICKS` in `firmware/src/main.c`.
 
+## Possible QO-100 operating setup
+
+Not built or tested yet: an idea for a fully portable QO-100 station around this board.
+
+**QO-100** (Es'hail-2) is a geostationary satellite at 25.9° E, launched in November 2018. It carries the first amateur radio
+transponders in geostationary orbit, run together with AMSAT-DL, and it covers Europe, Africa, the Middle East and parts of
+Asia and South America, Turkey included. Its narrowband transponder receives at 2400.050–2400.300 MHz and sends at
+10489.550–10489.800 MHz, 8089.5 MHz higher. The satellite does not move in the sky, so fixed dishes work, and a station can hear
+its own signal come back about a quarter of a second later.
+
+![Possible portable QO-100 station](docs/images/qo100-station.svg)
+
+**Receiver**
+- **Antenna:** a dish.
+- **LNB, modified.** A standard LNB multiplies its 25 MHz crystal by 390 to get its 9750 MHz local oscillator. Replace the
+  crystal with a reference of (10489.5 − 2400) / 390 ≈ **20.742 MHz** (a crystal, or a TCXO / synthesizer injected in its place)
+  and the oscillator moves to 8089.5 MHz. The downlink then comes out of the LNB at 2400.0–2400.5 MHz, inside the 13 cm band,
+  where the board receives it in QO-100 tuning mode. The LNB still needs its DC supply on the coax and a DC block in front of
+  the board.
+- **Direct input to the ESP32.** The LNB feeds the module's RF line instead of its PCB antenna (WROOM-1U: the u.FL connector).
+  With the module's shield lifted, the RX and TX paths could even be split.
+- **Mini amplifier and speaker** on the audio output (GPIO 18).
+
+**Transmitter**
+- **Antenna:** a helix as the dish feed.
+- **SKY** (Skyworks) PA module after the board; an **EDUP** Wi-Fi booster can follow it as a final stage. Wi-Fi boosters are
+  built for short bursts: check their heating at continuous SSB / CW duty, and put a 2.4 GHz band-pass filter after the last
+  stage.
+- **ESP32** board, **SH1106** OLED module and the **microphone**, as in this repository.
+- **Battery:** everything runs from one battery, with no PC, so the whole station can be carried.
+
 ## Build and flash
 
 Requires [ESP-IDF v5.5](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/get-started/). The build uses its

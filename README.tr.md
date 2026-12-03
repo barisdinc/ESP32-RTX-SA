@@ -157,6 +157,36 @@ osilatörü 8089.5 MHz'e değiştirilmiş bir LNB ile. **QO-100** seçiliyken:
 
 Süreler `firmware/src/main.c` içindeki `QO_SEND_TICKS` ve `QO_LISTEN_TICKS`'tir.
 
+## Olası QO-100 çalışma düzeni
+
+Henüz kurulmadı, denenmedi: bu kartın etrafında tamamen portatif bir QO-100 istasyonu fikri.
+
+**QO-100** (Es'hail-2), Kasım 2018'de fırlatılan, 25.9° Doğu'daki yer sabit bir uydudur. Yer sabit yörüngedeki ilk amatör
+telsiz transponderlerini taşır; bunlar AMSAT-DL ile birlikte işletilir. Türkiye dahil Avrupa, Afrika, Orta Doğu ile Asya ve
+Güney Amerika'nın bir kısmını kapsar. Dar bant transponderi 2400.050–2400.300 MHz'de alır ve 8089.5 MHz yukarıda,
+10489.550–10489.800 MHz'de gönderir. Uydu gökyüzünde hareket etmez, bu yüzden sabit çanaklar yeterlidir ve bir istasyon kendi
+sinyalinin yaklaşık çeyrek saniye sonra geri geldiğini duyabilir.
+
+![Olası portatif QO-100 istasyonu](docs/images/qo100-station.svg)
+
+**Alıcı**
+- **Anten:** bir çanak.
+- **LNB, modifiye.** Standart bir LNB, 9750 MHz yerel osilatörünü 25 MHz kristalini 390 ile çarparak elde eder. Kristal yerine
+  (10489.5 − 2400) / 390 ≈ **20.742 MHz**'lik bir referans konursa (bir kristal ya da onun yerine beslenen bir TCXO /
+  sentezleyici), osilatör 8089.5 MHz'e kayar. Downlink LNB'den 2400.0–2400.5 MHz'de, 13 cm bandının içinde çıkar; kart onu
+  QO-100 ayar modunda alır. LNB'nin koaks üzerinden DC beslemesi ve kartın önünde bir DC blok yine gerekir.
+- **ESP32'ye doğrudan giriş.** LNB, PCB anteni yerine modülün RF hattını besler (WROOM-1U: u.FL konnektörü). Modülün kapağı
+  kaldırılarak RX ve TX yolları bile ayrılabilir.
+- Ses çıkışında (GPIO 18) **mini amfi ve hoparlör**.
+
+**Verici**
+- **Anten:** çanak besleyicisi olarak bir helis.
+- Kartın arkasında **SKY** (Skyworks) PA modülü; son kat olarak bir **EDUP** Wi-Fi booster eklenebilir. Wi-Fi booster'lar kısa
+  paketler için yapılmıştır: sürekli SSB / CW çalışmada ısınmalarını kontrol edin ve son katın arkasına bir 2.4 GHz bant geçiren
+  filtre koyun.
+- Bu depodaki gibi **ESP32** kartı, **SH1106** OLED modülü ve **mikrofon**.
+- **Pil:** her şey PC olmadan tek bir pille çalışır; tüm istasyon taşınabilir.
+
 ## Derleme ve yükleme
 
 [ESP-IDF v5.5](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/get-started/) gerekir. Derleme onun araç
