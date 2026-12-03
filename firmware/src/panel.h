@@ -6,7 +6,7 @@
  *            K3 or encoder push: confirm, the settings are saved; K2 held, or K2 on a field without a cursor: cancel
  *
  * The frequency follows the encoder at once while it is edited (cancel returns to the old one); the other fields take effect when
- * they are confirmed. Everything is polled once per 25 us tick of the transmitter loop and costs at most about 12 us of it.
+ * they are confirmed. Everything is polled once per 25 us tick of the main loop (transmitting) or of the receiver (rx.c) and costs at most about 12 us of it.
  */
 #pragma once
 
@@ -22,11 +22,11 @@
 #define PANEL_SDA 8
 #define PANEL_SCL 9
 
-enum panel_state { PANEL_STANDBY, PANEL_TX, PANEL_CQ }; /* what the transmitter is doing, shown top right */
+enum panel_state { PANEL_RX, PANEL_TX, PANEL_CQ }; /* what the radio is doing, shown top right */
 
 /* panel_tick() results, or-ed */
 #define PANEL_TUNE 1u    /* settings.dial_hz changed */
-#define PANEL_SAVE 2u    /* settings confirmed: save them when the carrier is off */
+#define PANEL_SAVE 2u    /* settings confirmed: save them when the carrier is off (and the receiver stopped) */
 #define PANEL_SEND_CQ 4u /* send the CW call */
 
 void panel_init(void); /* after settings_load(): pins and display */

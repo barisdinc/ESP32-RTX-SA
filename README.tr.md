@@ -3,9 +3,10 @@
 [English](README.md) | **Türkçe**
 
 Bir ESP32-S3 geliştirme kartı, küçük bir OLED ekran, bir döner enkoder, birkaç buton ve bir mikrofonla 13 cm bandı
-(2400–2450 MHz) için bir verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve her resetten sonra CW ile CQ çağrısı
+(2400–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve her resetten sonra CW ile CQ çağrısı
 yapar. PTT basılı tutulduğunda **USB, LSB, AM veya FM** ses gönderir ya da **CW** anahtarlar. Frekans, mod, güç ve CW hızı ön
-panelden ayarlanır; ayarlar reset sonrasında da korunur.
+panelden ayarlanır; ayarlar reset sonrasında da korunur. PTT bırakıldığında aynı imaj seçili modda alır ve sesi GPIO 18'den PWM olarak verir
+(deneysel, bkz. Bilinen sınırlamalar).
 
 > **Bu proje Jochen Hammes'in ([@jochenhammes](https://github.com/jochenhammes)) araştırmasına dayanmaktadır.**
 > ESP32-S3'ün kendi Wi-Fi radyosunu vericiye çevirmenin yolunu
@@ -64,6 +65,7 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 | Kontroller | butonlu EC11 enkoder, K1 K2 K3, PTT; kullanım [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) ile aynı |
 | Ayarlar | frekans, mod, güç, WPM ve ekran tipi flash'ta saklanır |
 | Frekans kararlılığı | esp32-sdr-trx'in termal kayma düzeltmesi (çip üstü sıcaklık sensörü ve kristal modeli); kristal hatası derleme sırasında girilir |
+| Alıcı | **deneysel, havada henüz doğrulanmadı**: USB, LSB, CW, AM, FM; 250 ksps IQ, LO frekansın 50 kHz altında, AGC, GPIO 18'den PWM ses |
 | Bilgisayar | gerekmez. İmaj flash'tan açılır; USB sadece imajı yazmak için kullanılır |
 
 ## Blok diyagram
@@ -107,6 +109,7 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | **17** | **K3** | düzenle / onayla (kaydeder) |
 | **4** | **PTT** | basılı tutulduğu sürece yayın |
 | **1** | mikrofon **OUT** | ADC1 kanal 0, 0–3.1 V |
+| **18** | ses **çıkışı** | PWM, 78 kHz taşıyıcı: bir RC alçak geçiren (örneğin 1 kΩ + 100 nF) ve küçük bir yükselteçle hoparlöre veya kulaklığa |
 
 Bütün girişlerde dahili pull-up açıktır ve hepsi low'da aktiftir. GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB) ve 26–37 (flash,
 PSRAM) kullanılmaz. Pinler `firmware/src/panel.h` ve `main.c` içinde `#define` olarak tanımlı.
@@ -115,8 +118,8 @@ PSRAM) kullanılmaz. Pinler `firmware/src/panel.h` ve `main.c` içinde `#define`
 
 ![Ekranlar](docs/images/screens.svg)
 
-Açılışta telsiz kayıtlı hızda `CQ CQ CQ DE TANET-777 TANET-777 KN` gönderir; sağ üstte **CQ** yazar. Ardından beklemeye geçer
-(**STBY**). PTT çağrıyı keser.
+Açılışta telsiz kayıtlı hızda `CQ CQ CQ DE TANET-777 TANET-777 KN` gönderir; sağ üstte **CQ** yazar. Ardından PTT'ye basılana
+kadar alır (**RX**). PTT çağrıyı keser.
 
 | | Gezinme (alanın altı çizili) | Düzenleme (alan ters renkli) |
 |---|---|---|
@@ -176,6 +179,9 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 
 ### Bilinen sınırlamalar
 
+- **Alıcı doğrulanmadı.** Alma zinciri veri kaybı ve ses kesintisi olmadan çalışıyor, ama bu kartta ne bu alıcı ne de
+  esp32-sdr-trx'in alıcısı 2400 MHz'deki PlutoSDR test tonunu tam güçte bile duydu. Nedeni (kart, anten ya da ortak bir radyo
+  ayarı) henüz bilinmiyor.
 - **Kristal hatası.** Kartın frekansı 40 MHz kristali kadar doğrudur. Bu kart 2400 MHz'de 55 kHz aşağıdaydı (Pluto'nun kendi
   referans hatası dahil); `XTAL_PPB` ile düzeltilir.
 - **Termal kayma.** Model sayıları esp32-sdr-trx'in 1 numaralı kartına aittir, her kart için geçerli değildir. Başka bir kartta CW'nin
@@ -190,11 +196,13 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 
 ```
 firmware/
-  src/main.c        verici döngüsü, modlar, mikrofon, CW, termal düzeltme
+  src/main.c        PTT: alma veya gönderme; modlar, mikrofon, CW, termal düzeltme
+  src/rx.c          alıcı: NCO, filtreler, demodülatörler, AGC, PWM ses
+  src/capture.c ... IQ yakalama ve desimatör (esp32-sdr-trx'ten)
   src/panel.c       ön panel: alanlar, enkoder, butonlar, ekran
   src/oled.c        SSD1306 / SH1106 sürücüsü, beklemeyen yazılım I2C
   src/settings.c    flash'taki ayar kaydı (ROM SPI flash rutinleri)
-  src/radio.c ...   radyonun başlatılması ve vericinin giriş noktaları (esp32-sdr-trx'ten)
+  src/radio.c ...   radyonun başlatılması, alıcı ve vericinin giriş noktaları (esp32-sdr-trx'ten)
   flash/            ESP-IDF bootloader ve bölüm tablosu
 docs/images/        çizimler (üretilmiş SVG)
 ```

@@ -740,12 +740,14 @@ uint32_t radio_tx_run(void)
 }
 
 #ifdef ESPDR_BEACON
-/* Standalone transmitter (BEACON=1, src/beacon.c): the receiver is released once and the PHY stays in its transmit test mode. */
+/* Stand-alone transceiver (ESP32-RTX-SA main.c): the PHY goes into its transmit test mode for a transmission and back into the
+ * receive configuration after it, as radio_tx_begin() and radio_tx_run() do. */
+static bool tx_mode;
+
 bool radio_beacon_tune(uint32_t hz, uint32_t *word)
 {
-    static bool tx_mode;
     struct esp32s3_lo_plan plan;
-    if (hz < TX_MIN_HZ || hz > TX_MAX_HZ || !esp32s3_plan_lo(hz, ESP32S3_LO_NORMAL, &plan) || receiver.status != ESP_RADIO_OK)
+    if (hz < TX_MIN_HZ || hz > TX_MAX_HZ || !esp32s3_plan_lo(hz, ESP32S3_LO_NORMAL, &plan) || receiver.status == ESP_RADIO_PHY_FAILED)
         return false;
     if (!tx_mode) {
         if (!release_receiver() || !tune_pll(hz))
@@ -765,6 +767,20 @@ void radio_beacon_write(unsigned gain, uint8_t word_low)
 {
     tx_set_gain(gain);
     analog_write(I2C_SDM, 5, word_low);
+}
+
+bool radio_beacon_receive(uint32_t lo_hz, uint32_t *effective_hz)
+{
+    if (receiver.status == ESP_RADIO_PHY_FAILED || lo_hz < ESP_LO_MIN_HZ || lo_hz > ESP_LO_MAX_HZ)
+        return false;
+    if (tx_mode) {
+        txcal_work_mode();
+        tx_mode = false;
+    }
+    settings.lo_hz = lo_hz;
+    receiver.status = reconfigure(true);
+    *effective_hz = receiver.lo_hz;
+    return receiver.status == ESP_RADIO_OK;
 }
 #endif
 #endif

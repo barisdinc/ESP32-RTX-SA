@@ -1,10 +1,10 @@
-# ESP32-RTX-SA firmware: the stand-alone 13 cm transmitter, booted from the flash.
+# ESP32-RTX-SA firmware: the stand-alone 13 cm transceiver, booted from the flash.
 #
 # Requires ESP-IDF v5.5 (for its headers, ROM linker scripts, a few clock sources and the vendor PHY library) and its
 # xtensa-esp32s3-elf toolchain. After `. $IDF_PATH/export.sh`, `make` builds build/rtx-sa.bin and `make flash PORT=/dev/ttyACM0`
 # writes the bootloader, the partition table and the image.
 #
-# Derived from the firmware Makefile of esp32-sdr-trx (https://github.com/jochenhammes/esp32-sdr-trx), image BEACON=1.
+# Derived from the firmware Makefile of esp32-sdr-trx (https://github.com/jochenhammes/esp32-sdr-trx), images NB=1 TX=1 BEACON=1.
 
 IDF_PATH ?= $(error IDF_PATH is not set; source ESP-IDF v5.5's export.sh)
 CROSS ?= xtensa-esp32s3-elf-
@@ -47,7 +47,8 @@ SDK_INCLUDE_DIRS := \
 APP_INCLUDES := -I. -Isrc -I$(PROTOCOL) $(addprefix -I$(IDF)/,$(APP_INCLUDE_DIRS))
 SDK_INCLUDES := -I. $(addprefix -I$(IDF)/,$(SDK_INCLUDE_DIRS))
 
-# radio.c is shared with esp32-sdr-trx: these select its narrowband transmitter and the stand-alone entry points.
+# radio.c, capture.c and dsp.c are shared with esp32-sdr-trx: these select its narrowband receiver, the transmitter and the
+# stand-alone entry points.
 RADIO_FLAGS := -DESPDR_NARROWBAND=1 -DESPDR_TX=1 -DESPDR_BEACON=1
 
 COMMON_FLAGS := -g -mlongcalls -ffunction-sections -fdata-sections
@@ -62,7 +63,7 @@ SDK_CFLAGS := $(COMMON_FLAGS) -Os -std=gnu17 -freorder-blocks -fstrict-volatile-
 	-Wno-unused-parameter $(SDK_INCLUDES)
 ASFLAGS := -g -mlongcalls -mtext-section-literals -I$(PROTOCOL) -Isrc
 
-APP_SOURCES := main.c panel.c oled.c settings.c platform.c radio.c libc.c app_desc.c
+APP_SOURCES := main.c panel.c oled.c settings.c platform.c radio.c capture.c dsp.c rx.c libc.c app_desc.c
 SDK_SOURCES := \
 	$(IDF)/esp_hw_support/port/esp32s3/rtc_clk.c \
 	$(IDF)/esp_hw_support/port/esp32s3/rtc_init.c \
@@ -74,7 +75,7 @@ SDK_SOURCES := \
 OBJECTS := \
 	$(addprefix $(BUILD)/,$(APP_SOURCES:.c=.o)) \
 	$(addprefix $(BUILD)/sdk/,$(notdir $(SDK_SOURCES:.c=.o))) \
-	$(BUILD)/startup.o $(BUILD)/vectors.o $(BUILD)/transmit_lane0.o $(BUILD)/transmit_lane1.o
+	$(BUILD)/startup.o $(BUILD)/vectors.o $(BUILD)/dsp_core1.o
 
 # The ROM loader refuses segments in the first 32 KB of instruction RAM (it keeps them for the flash cache): the exception vectors
 # move into core 1's bank, and two small flash-mapped segments carry the application descriptor that the bootloader checks.
@@ -106,8 +107,9 @@ $(BUILD)/startup.o: src/startup.S | $(BUILD)
 $(BUILD)/vectors.o: src/vectors.S | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD)/transmit_lane%.o: src/transmit.S $(PROTOCOL)/link.h | $(BUILD)
-	$(CC) $(ASFLAGS) -DTX_NAME=transmit_lane$* -DTX_SECTION=.tx_lane$* -c $< -o $@
+# Core 1's copy of the decimator, in core 1's own instruction bank.
+$(BUILD)/dsp_core1.o: src/dsp.c src/dsp.h src/dsp_taps.h | $(BUILD)
+	$(CC) $(APP_CFLAGS) -DDSP_TAPS_EXTERN -DDSP_FUNC=dsp_unit_core1 '-DDSP_ATTR=__attribute__((section(".core1_text")))' -c $< -o $@
 
 # The ROM's memcpy/memset/memmove use ROM working memory; drop them so libc.c's versions are linked instead.
 $(BUILD)/rom-libc.ld: $(ROM_LD)/esp32s3.rom.libc.ld | $(BUILD)

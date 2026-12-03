@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="780" viewBox="0 0 1100 780" font-family="Helvetica, Arial, sans-serif"><title>ESP32-RTX-SA wiring</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="790" viewBox="0 0 1100 790" font-family="Helvetica, Arial, sans-serif"><title>ESP32-RTX-SA wiring</title>
 <rect width="1100" height="760" fill="#ffffff"/>
 <rect x="470" y="100" width="150.0" height="560.0" rx="6.0" fill="#222831" stroke="#000" stroke-width="2.0"/>
 <rect x="492.0" y="110.0" width="106.0" height="190.0" rx="3.0" fill="#1b1b1b"/>
@@ -51,7 +51,7 @@
 <text x="487.0" y="455.1428571428571" font-size="7.5" fill="#fff" text-anchor="start" font-weight="bold">17</text>
 <rect x="473.0" y="462.3809523809524" width="10.0" height="10.0" fill="#d4af37" stroke="#7a611c"/>
 <circle cx="478.0" cy="467.3809523809524" r="2.6" fill="#111"/>
-<text x="487.0" y="470.3809523809524" font-size="7.5" fill="#9aa" text-anchor="start" font-weight="normal">18</text>
+<text x="487.0" y="470.3809523809524" font-size="7.5" fill="#fff" text-anchor="start" font-weight="bold">18</text>
 <rect x="473.0" y="477.6190476190476" width="10.0" height="10.0" fill="#d4af37" stroke="#7a611c"/>
 <circle cx="478.0" cy="482.6190476190476" r="2.6" fill="#111"/>
 <text x="487.0" y="485.6190476190476" font-size="7.5" fill="#fff" text-anchor="start" font-weight="bold">8</text>
@@ -221,63 +221,37 @@
 <rect x="154.84" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="154.84" y="155.74" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="154.84" y="157.50" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="309.50" y="150.47" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="309.50" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="309.50" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="311.26" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="311.26" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="311.26" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="313.01" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="313.01" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="313.01" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="314.77" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="314.77" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="314.77" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="316.53" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="316.53" y="155.74" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="316.53" y="157.50" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="320.05" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="320.05" y="150.47" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="320.05" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="320.05" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="320.05" y="155.74" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="320.05" y="157.50" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="320.05" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="321.80" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="321.80" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="323.56" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="323.56" y="150.47" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="323.56" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="323.56" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="323.56" y="155.74" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="323.56" y="157.50" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="323.56" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="325.32" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="327.07" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="325.32" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="325.32" y="157.50" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="327.07" y="150.47" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="327.07" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="327.07" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="330.59" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="330.59" y="150.47" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="330.59" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="330.59" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="330.59" y="155.74" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="330.59" y="157.50" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="330.59" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="332.35" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="332.35" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="332.35" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="334.11" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="332.35" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="332.35" y="155.74" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="334.11" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="334.11" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="335.86" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="335.86" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="335.86" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="335.86" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="335.86" y="155.74" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="337.62" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="337.62" y="150.47" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="337.62" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="337.62" y="155.74" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="337.62" y="157.50" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="341.13" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="341.13" y="150.47" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="341.13" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="342.89" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="344.65" y="155.74" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="344.65" y="157.50" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="344.65" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="346.41" y="153.98" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="348.17" y="148.71" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="348.17" y="150.47" width="1.58" height="1.58" fill="#bfe8ff"/>
-<rect x="348.17" y="152.22" width="1.58" height="1.58" fill="#bfe8ff"/>
+<rect x="337.62" y="159.25" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="126.72" y="168.04" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="128.48" y="168.04" width="1.58" height="1.58" fill="#bfe8ff"/>
 <rect x="130.23" y="168.04" width="1.58" height="1.58" fill="#bfe8ff"/>
@@ -1605,4 +1579,11 @@
 <rect x="680" y="640" width="12" height="12" fill="#7048e8"/><text x="700" y="650" font-size="12" fill="#222"><tspan font-weight="bold">GPIO 15 / 16 / 17</tspan>  K1 / K2 / K3 to GND</text>
 <rect x="680" y="658" width="12" height="12" fill="#c92a2a"/><text x="700" y="668" font-size="12" fill="#222"><tspan font-weight="bold">GPIO 4</tspan>  PTT to GND</text>
 <rect x="680" y="676" width="12" height="12" fill="#e8590c"/><text x="700" y="686" font-size="12" fill="#222"><tspan font-weight="bold">GPIO 1</tspan>  microphone OUT (ADC1 ch 0)</text>
+<rect x="680" y="694" width="12" height="12" fill="#0ca678"/><text x="700" y="704" font-size="12" fill="#222"><tspan font-weight="bold">GPIO 18</tspan>  audio out: PWM, 78 kHz</text>
+<rect x="790" y="370" width="250" height="110" rx="8" fill="#e6fcf5" stroke="#0ca678" stroke-width="2"/>
+<text x="915.0" y="394" font-size="14" text-anchor="middle" fill="#222" font-weight="bold">audio out (receive)</text>
+<text x="915.0" y="414" font-size="12" text-anchor="middle" fill="#222">RC low-pass, e.g. 1 k + 100 nF,</text>
+<text x="915.0" y="434" font-size="12" text-anchor="middle" fill="#222">then a small amplifier</text>
+<text x="915.0" y="454" font-size="12" text-anchor="middle" fill="#222">to a speaker or headphones</text>
+<path d="M478.0,467.4 L392.0,467.4 L392.0,740.0 L1060.0,740.0 L1060.0,425.0 L1040.0,425.0" fill="none" stroke="#0ca678" stroke-width="2.5" stroke-linejoin="round"/><circle cx="478.0" cy="467.4" r="3.5" fill="#0ca678"/><circle cx="1040.0" cy="425.0" r="3.5" fill="#0ca678"/>
 </svg>

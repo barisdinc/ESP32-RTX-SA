@@ -8,10 +8,11 @@ was found, measured and written there. esp32-sdr-trx in turn is built on eSpDR b
 which found the radio bring-up and the LO tuning of the chip.
 
 From esp32-sdr-trx, with changes: firmware/src/radio.c, radio.h, platform.c, platform.h, libc.c, app_desc.c, lo_plan.h, board.h,
-startup.S, vectors.S, transmit.S, firmware/protocol/, firmware/memory.ld, firmware/sdkconfig.h, the Makefile, and the transmitter loop,
+startup.S, vectors.S, capture.c, capture.h, dsp.c, dsp.h, dsp_taps.h, firmware/protocol/, firmware/memory.ld, firmware/sdkconfig.h, the Makefile, and the transmitter loop,
 microphone, audio, CW and thermal code in firmware/src/main.c.
 
-New in ESP32-RTX-SA: the stand-alone application (boot CQ call, PTT, LSB, AM and FM, CW key), the front panel (panel.c), the display
+New in ESP32-RTX-SA: the stand-alone application (boot CQ call, PTT, LSB, AM and FM, CW key), the receiver's
+demodulators and PWM audio (rx.c), the front panel (panel.c), the display
 driver (oled.c), the settings in the flash (settings.c) and the documentation. The front panel follows the controls of ESP32-DATV-SA
 (https://github.com/barisdinc/ESP32-DATV-SA); no code of that project is used.
 

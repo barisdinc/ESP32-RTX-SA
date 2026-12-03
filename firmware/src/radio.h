@@ -37,10 +37,12 @@ unsigned radio_tx_begin(uint32_t *word);
 uint32_t radio_tx_temp(unsigned range); /* TX_OP_TEMP */
 uint32_t radio_tx_run(void);
 #ifdef ESPDR_BEACON
-/* Standalone transmitter (src/beacon.c): tune to hz (PLL word in *word), carrier on/off, gain code and low byte of the PLL word. */
+/* Stand-alone transceiver (ESP32-RTX-SA): tune to hz (PLL word in *word), carrier on/off, gain code and low byte of the PLL word. */
 bool radio_beacon_tune(uint32_t hz, uint32_t *word);
 void radio_beacon_key(bool on);
 void radio_beacon_write(unsigned gain, uint8_t word_low);
+/* Back to the receiver (carrier off), LO at lo_hz; the LO in effect (integer Hz) in *effective_hz. */
+bool radio_beacon_receive(uint32_t lo_hz, uint32_t *effective_hz);
 #endif
 #endif
 
