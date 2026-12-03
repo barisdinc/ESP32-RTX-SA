@@ -6,7 +6,7 @@ An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a micro
 (2400–2450 MHz). It works without a PC: it boots from the flash and sends a CQ call in CW at every reset. Hold PTT to transmit
 **USB, LSB, AM or FM** voice, or to key **CW**. The front panel sets the frequency, mode, power and CW speed, and the settings
 survive a reset. With PTT released, the same image receives the selected mode and plays the audio as PWM on GPIO 18
-(experimental, see Known limitations).
+(checked on the air in USB, see Measured).
 
 > **This project is built on the research of Jochen Hammes ([@jochenhammes](https://github.com/jochenhammes)).**
 > He found and measured how to turn the ESP32-S3's own Wi-Fi radio into a transmitter in
@@ -65,7 +65,7 @@ MAX9814 microphone module, buttons.</sub></p>
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT; operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
 | Settings | frequency, mode, power, WPM and display type are kept in the flash |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
-| Receiver | **experimental, not yet verified on the air**: USB, LSB, CW, AM, FM; 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
+| Receiver | USB, LSB, CW, AM, FM (only USB checked on the air); 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
 | Host | none. The image boots from the flash; USB is needed only to write the image |
 
 ## Block diagram
@@ -183,12 +183,12 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 | FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |
 | Timing | worst loop pass 21.3 µs of 25 µs with the display redrawing during USB; no overruns |
 | Settings | written to and read back from the flash; frequency and WPM restored after a reset |
+| Receiver | USB, a PlutoSDR tone at 0 dB gain, read with `tools/rx_debug.py`: 47–52 dB above the noise in the 31.25 ksps IQ, a 1.1 kHz audio tone 80 dB above its spectrum's median; no lost samples; the tone appeared 4.5 kHz above the PlutoSDR's setting |
 
 ### Known limitations
 
-- **Receiver not verified.** The receive chain runs without drops or audio gaps, but on this board neither it nor the
-  receiver of esp32-sdr-trx heard a PlutoSDR test tone at 2400 MHz, even at full power. The cause (board, antenna or a common
-  radio setting) is not yet known.
+- **Receiver.** Only USB has been checked on the air. The chip has a strong spur at exactly 2400.000 and 2440.000 MHz
+  (esp32-sdr-trx's receiver guide): a test tone there was not heard; the same tone a few hundred kHz higher was.
 - **Crystal error.** The board's frequency is only as good as its 40 MHz crystal. This one was 55 kHz low at 2400 MHz (PlutoSDR
   reference error included); set `XTAL_PPB` to correct it.
 - **Thermal drift.** The model numbers are those of esp32-sdr-trx's board 1, not of every board. On another board, the first 16 s

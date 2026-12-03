@@ -6,7 +6,7 @@ Bir ESP32-S3 geliştirme kartı, küçük bir OLED ekran, bir döner enkoder, bi
 (2400–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve her resetten sonra CW ile CQ çağrısı
 yapar. PTT basılı tutulduğunda **USB, LSB, AM veya FM** ses gönderir ya da **CW** anahtarlar. Frekans, mod, güç ve CW hızı ön
 panelden ayarlanır; ayarlar reset sonrasında da korunur. PTT bırakıldığında aynı imaj seçili modda alır ve sesi GPIO 18'den PWM olarak verir
-(deneysel, bkz. Bilinen sınırlamalar).
+(USB modunda havada denendi, bkz. Ölçümler).
 
 > **Bu proje Jochen Hammes'in ([@jochenhammes](https://github.com/jochenhammes)) araştırmasına dayanmaktadır.**
 > ESP32-S3'ün kendi Wi-Fi radyosunu vericiye çevirmenin yolunu
@@ -65,7 +65,7 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 | Kontroller | butonlu EC11 enkoder, K1 K2 K3, PTT; kullanım [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) ile aynı |
 | Ayarlar | frekans, mod, güç, WPM ve ekran tipi flash'ta saklanır |
 | Frekans kararlılığı | esp32-sdr-trx'in termal kayma düzeltmesi (çip üstü sıcaklık sensörü ve kristal modeli); kristal hatası derleme sırasında girilir |
-| Alıcı | **deneysel, havada henüz doğrulanmadı**: USB, LSB, CW, AM, FM; 250 ksps IQ, LO frekansın 50 kHz altında, AGC, GPIO 18'den PWM ses |
+| Alıcı | USB, LSB, CW, AM, FM (havada yalnızca USB denendi); 250 ksps IQ, LO frekansın 50 kHz altında, AGC, GPIO 18'den PWM ses |
 | Bilgisayar | gerekmez. İmaj flash'tan açılır; USB sadece imajı yazmak için kullanılır |
 
 ## Blok diyagram
@@ -186,12 +186,12 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 | FM | ±1, 2, 3, 4 kHz'de Bessel çizgileri ve sönmüş taşıyıcı: modülasyon indeksi 2.4, yani 2.4 kHz sapma |
 | Zamanlama | USB yayını sırasında ekran sürekli yenilenirken en uzun tur 25 µs'nin 21.3 µs'si; hiç taşma yok |
 | Ayarlar | flash'a yazıldı ve geri okundu; reset sonrası frekans ve WPM geri geldi |
+| Alıcı | USB, 0 dB kazançla PlutoSDR tonu, `tools/rx_debug.py` ile okundu: 31.25 ksps IQ'da gürültünün 47–52 dB üstünde, seste spektrumun ortancasının 80 dB üstünde 1.1 kHz ton; örnek kaybı yok; ton PlutoSDR'ın ayarının 4.5 kHz üstünde göründü |
 
 ### Bilinen sınırlamalar
 
-- **Alıcı doğrulanmadı.** Alma zinciri veri kaybı ve ses kesintisi olmadan çalışıyor, ama bu kartta ne bu alıcı ne de
-  esp32-sdr-trx'in alıcısı 2400 MHz'deki PlutoSDR test tonunu tam güçte bile duydu. Nedeni (kart, anten ya da ortak bir radyo
-  ayarı) henüz bilinmiyor.
+- **Alıcı.** Havada yalnızca USB denendi. Çipin tam 2400.000 ve 2440.000 MHz'de güçlü bir spur'ü var (esp32-sdr-trx'in alıcı
+  kılavuzu): oradaki test tonu duyulmadı, birkaç yüz kHz yukarıdaki aynı ton duyuldu.
 - **Kristal hatası.** Kartın frekansı 40 MHz kristali kadar doğrudur. Bu kart 2400 MHz'de 55 kHz aşağıdaydı (Pluto'nun kendi
   referans hatası dahil); `XTAL_PPB` ile düzeltilir.
 - **Termal kayma.** Model sayıları esp32-sdr-trx'in 1 numaralı kartına aittir, her kart için geçerli değildir. Başka bir kartta CW'nin
