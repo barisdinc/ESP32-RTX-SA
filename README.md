@@ -3,8 +3,8 @@
 **English** | [Türkçe](README.tr.md)
 
 An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
-(2320–2450 MHz). It works without a PC: it boots from the flash and sends a CQ call in CW at every reset. Hold PTT to transmit
-**USB, LSB, AM or FM** voice, or to key **CW**. The front panel sets the frequency, mode, power and CW speed, and the settings
+(2320–2450 MHz). It works without a PC: it boots from the flash and starts receiving. Hold PTT to transmit
+**USB, LSB, AM or FM** voice, or to key **CW**; **SEND CQ** on the panel sends a CW call. The front panel sets the frequency, mode, power and CW speed, and the settings
 survive a reset. With PTT released, the same image receives the selected mode and plays the audio as PWM on GPIO 18
 (checked on the air in USB, see Measured).
 
@@ -16,7 +16,7 @@ survive a reset. With PTT released, the same image receives the selected mode an
 > **[eSpDR](https://github.com/h0m3us3r/eSpDR) by h0m3us3r**, who worked out the radio bring-up and the LO tuning.
 > ESP32-RTX-SA packages that work as a stand-alone radio. Its own additions are:
 > - the front panel, display and settings storage
-> - the boot CQ call and PTT
+> - the CQ call and PTT
 > - the LSB, AM and FM modes and the CW key.
 >
 > See [NOTICE](NOTICE) for which file comes from where.
@@ -58,7 +58,7 @@ MAX9814 microphone module, buttons.</sub></p>
 | | |
 |---|---|
 | Band | 2320.000–2450.000 MHz, 10 Hz steps: the 13 cm band (2300–2450 MHz) from where the transmitter reaches |
-| Modes | CW (boot CQ call, and PTT as a straight key), USB, LSB, AM, FM (narrow, ±2.5 kHz) |
+| Modes | CW (CQ call from the panel, and PTT as a straight key), USB, LSB, AM, FM (narrow, ±2.5 kHz) |
 | Power | 0 to −17 dB in 1 dB steps (the chip's 18 dB gain control range) |
 | CW | 5–40 WPM, 5 ms rise and fall; the message is set at build time |
 | Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, selectable on the panel; found at I2C address 0x3C or 0x3D |
@@ -119,8 +119,8 @@ All inputs use the internal pull-ups and are active low. GPIO 0, 3, 45 and 46 (s
 
 ![Screens](docs/images/screens.svg)
 
-At power-up the radio sends `CQ CQ CQ DE TANET-777 TANET-777 KN` at the saved speed (top right shows **CQ**). After that it
-receives (**RX**) until PTT is pressed. PTT interrupts the call.
+At power-up the radio receives (**RX**) until PTT is pressed. **SEND CQ** sends `CQ CQ CQ DE TANET-777 TANET-777 KN` at the
+saved speed (top right shows **CQ**); PTT interrupts the call.
 
 | | Browse (a field is underlined) | Edit (the field is inverted) |
 |---|---|---|
@@ -193,7 +193,7 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 
 | | Result |
 |---|---|
-| CW | the boot call decodes; 15 and 20 WPM measured |
+| CW | the CQ call decodes; 15 and 20 WPM measured |
 | USB | tone 1.0 kHz above the carrier; carrier −22 dB, other sideband below −34 dB |
 | LSB | tone 1.0 kHz below the carrier; carrier −18 dB, other sideband −32 dB |
 | AM | sidebands −8 / −11.5 dBc at ±1 kHz (about 65 % modulation; the asymmetry is the gain control's phase shift) |

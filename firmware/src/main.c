@@ -1,11 +1,12 @@
 /*
  * ESP32-RTX-SA: stand-alone 13 cm transceiver, booted from the flash, no host. One image; PTT decides what the radio does.
  *
- *   at every reset   sends CW_MESSAGE in Morse on the frequency in the settings, then receives
+ *   at every reset   receives
  *   PTT released     receives the selected mode (rx.c): USB, LSB, CW, AM or FM, audio as PWM on RX_AUDIO_GPIO
  *   PTT low          transmits in the selected mode: USB, LSB, AM or FM voice from the microphone on MIC_GPIO, or in CW a carrier
  *                    for as long as PTT is held (a straight key)
- *   front panel      display, encoder and buttons (panel.c): frequency, mode, level, CW speed, display type, SEND CQ, QO-100
+ *   front panel      display, encoder and buttons (panel.c): frequency, mode, level, CW speed, display type, QO-100, and
+ *                    SEND CQ, which sends CW_MESSAGE in Morse
  *   QO-100 tuning    (a setting) PTT held sends QO_SEND_TICKS of carrier, then listens for QO_LISTEN_TICKS, and again: the
  *                    satellite's return of each send arrives about 250 ms after it. Transmits at dial + tx_off_hz and receives at
  *                    dial + rx_off_hz (the downlink converted to 2.4 GHz by an LNB with an 8089.5 MHz LO, its error in rx_off_hz)
@@ -497,7 +498,7 @@ void app_main(void)
     set_frequency(tx_hz());
     thermal_start();
 
-    enum state state = CQ;
+    enum state state = IDLE;
     unsigned cw_index = 0, audio_phase = 0, gain_prev = TX_GAIN_WEAKEST, fade = 0;
     uint32_t element_ticks = 0, element_length = 0, dot_ticks = TICK_HZ * 12u / 10u / settings.wpm, tx_ticks = 0, retry = 0;
     uint32_t next = cpu_cycles();
