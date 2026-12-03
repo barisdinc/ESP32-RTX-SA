@@ -161,6 +161,15 @@ Build-time settings at the top of `firmware/src/main.c`:
 - the AM depth, the FM deviation and the SSB pilot carrier
 - the thermal model (`THERMAL`, `TH_*`).
 
+To check the receiver without the display or an audio amplifier, build a debug image. While receiving, it sends the IQ around
+the station, the demodulated audio and the input level over the board's native USB port. `tools/rx_debug.py` reads them:
+
+```sh
+make BUILD=build-debug DEFS="-DRX_DEBUG=1"   # optional: -DRADIO_GAIN=N, receive gain selector (default 24)
+esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x10000 build-debug/rtx-sa.bin
+python3 tools/rx_debug.py /dev/ttyACM1 4 spectrum.png audio.wav   # the native USB port, not the UART
+```
+
 ## Measured
 
 On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz test tone replaced the microphone for the voice modes.
@@ -202,6 +211,7 @@ firmware/
   src/settings.c    settings record in the flash (ROM SPI flash routines)
   src/radio.c ...   radio bring-up, receiver and transmitter entry points (from esp32-sdr-trx)
   flash/            ESP-IDF bootloader and partition table
+  tools/rx_debug.py reads the receiver's debug stream (RX_DEBUG=1)
 docs/images/        drawings (generated SVG)
 ```
 

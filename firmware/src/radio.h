@@ -6,7 +6,9 @@
 
 /* Settings at boot. */
 #define RADIO_LO_HZ 2440000000u /* LO frequency; the stream covers LO +-40 MHz */
+#ifndef RADIO_GAIN
 #define RADIO_GAIN 24           /* receive gain selector (not dB) */
+#endif
 
 /*
  * Calibrates the PHY, tunes the RF PLL and routes baseband IQ to the sample

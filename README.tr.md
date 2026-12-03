@@ -163,6 +163,16 @@ dönülür.
 - AM derinliği, FM sapması ve SSB pilot taşıyıcısı
 - termal model (`THERMAL`, `TH_*`).
 
+Alıcıyı ekran ya da ses yükselteci olmadan denetlemek için bir hata ayıklama imajı derlenebilir. Bu imaj alım sırasında
+istasyonun çevresindeki IQ'yu, demodüle edilmiş sesi ve giriş seviyesini kartın doğal USB portundan gönderir.
+`tools/rx_debug.py` bunları okur:
+
+```sh
+make BUILD=build-debug DEFS="-DRX_DEBUG=1"   # isteğe bağlı: -DRADIO_GAIN=N, alma kazancı seçicisi (varsayılan 24)
+esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x10000 build-debug/rtx-sa.bin
+python3 tools/rx_debug.py /dev/ttyACM1 4 spektrum.png ses.wav   # UART değil, doğal USB portu
+```
+
 ## Ölçümler
 
 ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses modlarında mikrofon yerine 1 kHz test tonu kullanıldı.
@@ -204,6 +214,7 @@ firmware/
   src/settings.c    flash'taki ayar kaydı (ROM SPI flash rutinleri)
   src/radio.c ...   radyonun başlatılması, alıcı ve vericinin giriş noktaları (esp32-sdr-trx'ten)
   flash/            ESP-IDF bootloader ve bölüm tablosu
+  tools/rx_debug.py alıcının hata ayıklama akışını okur (RX_DEBUG=1)
 docs/images/        çizimler (üretilmiş SVG)
 ```
 

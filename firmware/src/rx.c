@@ -89,6 +89,101 @@ static struct {
     void (*tick)(void);
 } rx;
 
+/* ---- debug output ---------------------------------------------------------------------------------------------------- */
+
+/*
+ * RX_DEBUG=1: the USB serial port carries 64-byte packets of 16 little-endian words (tools/rx_debug.py reads them):
+ *   IQ      'RXIQ', sequence, then 7 pairs of float I, Q at 31.25 ksps: the station shifted to zero, before the 31.25 ksps filter
+ *   audio   'RXAU', sequence, then 28 uint16 PWM duties at 15.625 ksps (PWM_MID silence, PWM_MID +- PWM_SPAN full scale),
+ *           read from the output queue itself
+ *   status  'RXST', sequence, dial Hz, offset above the LO in Hz, mode, pairs lost, units dropped, slips,
+ *           float mean I^2 + Q^2 of the 250 ksps input (full scale 1), samples in that mean, audio samples lost; every 0.25 s
+ */
+#ifndef RX_DEBUG
+#define RX_DEBUG 0
+#endif
+#if RX_DEBUG
+#define DBG_PAIRS 7
+#define DBG_AUDIO 28
+#define DBG_SIZE 48u /* pairs, 1.5 ms: the work region has no room for more */
+#define DBG_STATUS_CYCLES (CPU_HZ / 4)
+static float dbg_iq[2 * DBG_SIZE];
+static struct {
+    unsigned head, tail, n, audio_tail;
+    uint32_t seq, lost, audio_lost, status_last;
+    int32_t offset;
+    float power;
+} dbg;
+
+static inline void dbg_put(float i, float q)
+{
+    if (dbg.head - dbg.tail >= DBG_SIZE) {
+        dbg.lost++;
+        return;
+    }
+    unsigned at = dbg.head++ % DBG_SIZE;
+    dbg_iq[2 * at] = i;
+    dbg_iq[2 * at + 1] = q;
+}
+
+/* One packet at most, never waits. */
+static inline void dbg_send(uint32_t now)
+{
+    uint32_t p[16];
+    if (now - dbg.status_last >= DBG_STATUS_CYCLES) {
+        float mean = dbg.n ? dbg.power * recipf((float)dbg.n) : 0;
+        p[0] = 0x54535852; /* "RXST" */
+        p[1] = dbg.seq;
+        p[2] = settings.dial_hz;
+        p[3] = (uint32_t)dbg.offset;
+        p[4] = rx.mode;
+        p[5] = dbg.lost;
+        p[6] = q.dropped;
+        p[7] = stream_slips;
+        __builtin_memcpy(&p[8], &mean, 4);
+        p[9] = dbg.n;
+        p[10] = dbg.audio_lost;
+        for (unsigned k = 11; k < 16; k++)
+            p[k] = 0;
+        if (serial_try_write(p, sizeof p)) {
+            dbg.seq++;
+            dbg.status_last = now;
+            dbg.power = 0;
+            dbg.n = 0;
+        }
+        return;
+    }
+    if (rx.audio_head - dbg.audio_tail > AUDIO_SIZE - DBG_AUDIO) { /* the queue overwrote them */
+        dbg.audio_lost += rx.audio_head - dbg.audio_tail;
+        dbg.audio_tail = rx.audio_head;
+    }
+    if (rx.audio_head - dbg.audio_tail >= DBG_AUDIO) {
+        p[0] = 0x55415852; /* "RXAU" */
+        p[1] = dbg.seq;
+        uint16_t *a = (uint16_t *)&p[2];
+        for (unsigned k = 0; k < DBG_AUDIO; k++)
+            a[k] = audio[(dbg.audio_tail + k) % AUDIO_SIZE];
+        if (serial_try_write(p, sizeof p)) {
+            dbg.seq++;
+            dbg.audio_tail += DBG_AUDIO;
+        }
+        return;
+    }
+    if (dbg.head - dbg.tail < DBG_PAIRS)
+        return;
+    p[0] = 0x51495852; /* "RXIQ" */
+    p[1] = dbg.seq;
+    for (unsigned k = 0; k < DBG_PAIRS; k++) {
+        unsigned at = (dbg.tail + k) % DBG_SIZE;
+        __builtin_memcpy(&p[2 + 2 * k], &dbg_iq[2 * at], 8);
+    }
+    if (serial_try_write(p, sizeof p)) {
+        dbg.seq++;
+        dbg.tail += DBG_PAIRS;
+    }
+}
+#endif
+
 /* ---- filters --------------------------------------------------------------------------------------------------------- */
 
 /* Windowed-sinc (Hamming) low-pass of even length n, cutoff fc in Hz at rate fs, DC gain `gain`. */
@@ -240,6 +335,9 @@ static void channel_sample(float zi, float zq)
 /* One sample at 31.25 ksps. */
 static void wide_sample(float yi, float yq)
 {
+#if RX_DEBUG
+    dbg_put(yi, yq);
+#endif
     if (rx.mode == MODE_FM) {
         float d = atan2_approx(yq * rx.prev_r - yi * rx.prev_i, yi * rx.prev_r + yq * rx.prev_i);
         rx.prev_r = yi;
@@ -265,6 +363,10 @@ static void demodulate8(const int16_t *s)
     for (unsigned n = 0; n < 8; n++) {
         float xi = (float)s[2 * n] * (1.0f / 16384), xq = -(float)s[2 * n + 1] * (1.0f / 16384); /* conjugated: the radio delivers LO - RF */
         float mi = xi * or_ - xq * oi, mq = xi * oi + xq * or_;
+#if RX_DEBUG
+        dbg.power += xi * xi + xq * xq;
+        dbg.n++;
+#endif
         push2(line.ai, line.aq, TAPS_A, &line.a, mi, mq);
         float t = or_ * sr - oi * si;
         oi = or_ * si + oi * sr;
@@ -335,6 +437,9 @@ void stream_pump(void)
 {
     uint32_t now = cpu_cycles();
     audio_out(now);
+#if RX_DEBUG
+    dbg_send(now);
+#endif
     if ((int32_t)(now - rx.tick_next) >= 0) {
         rx.tick_next += rx.tick_cycles;
         if ((int32_t)(now - rx.tick_next) > (int32_t)(10 * rx.tick_cycles))
@@ -370,6 +475,9 @@ bool rx_tune(int32_t offset_hz, unsigned mode)
     float center = mode == MODE_USB ? SSB_CENTER_HZ : mode == MODE_LSB ? -SSB_CENTER_HZ : 0;
     float bfo = mode == MODE_CW ? CW_TONE_HZ : center;
     float w = -2 * FM_PI * ((float)offset_hz + center) * (1.0f / RX_RATE);
+#if RX_DEBUG
+    dbg.offset = offset_hz;
+#endif
     rx.step_r = cos_approx(w);
     rx.step_i = sin_approx(w);
     if (mode != rx.mode) {
@@ -390,6 +498,9 @@ unsigned rx_run(void (*tick)(void), uint32_t tick_hz)
     rx.tick_next = now;
     rx.audio_next = now;
     rx.audio_head = rx.audio_tail = 0;
+#if RX_DEBUG
+    dbg.audio_tail = 0;
+#endif
     rx.playing = false;
     rx.osc_r = rx.bfo_pr = rx.prev_r = 1;
     rx.osc_i = rx.bfo_pi = rx.prev_i = 0;
