@@ -1,20 +1,24 @@
 /*
- * ESP32-RTX-SA: stand-alone 13 cm transmitter, booted from the flash, no host.
+ * ESP32-RTX-SA: stand-alone 13 cm transceiver, booted from the flash, no host. One image; PTT decides what the radio does.
  *
- *   at every reset   sends CW_MESSAGE in Morse on the frequency in the settings
+ *   at every reset   sends CW_MESSAGE in Morse on the frequency in the settings, then receives
+ *   PTT released     receives the selected mode (rx.c): USB, LSB, CW, AM or FM, audio as PWM on RX_AUDIO_GPIO
  *   PTT low          transmits in the selected mode: USB, LSB, AM or FM voice from the microphone on MIC_GPIO, or in CW a carrier
  *                    for as long as PTT is held (a straight key)
  *   front panel      display, encoder and buttons (panel.c): frequency, mode, level, CW speed, display type, SEND CQ
  *
- * The carrier is the ESP32-S3's own PHY test tone, steered 40 000 times a second in frequency (the low byte of the PLL word) and in
- * level (the gain code): polar modulation, as found and measured in esp32-sdr-trx by Jochen Hammes (jochenhammes), on the radio
- * bring-up of eSpDR by h0m3us3r. Everything runs in one 40 kHz loop on core 0: the panel, a microphone sample every fifth tick (8 kHz)
- * and one update of the carrier.
+ * Transmitting, the carrier is the ESP32-S3's own PHY test tone, steered 40 000 times a second in frequency (the low byte of the PLL
+ * word) and in level (the gain code): polar modulation, as found and measured in esp32-sdr-trx by Jochen Hammes (jochenhammes), on
+ * the radio bring-up of eSpDR by h0m3us3r. Everything runs in one 40 kHz loop on core 0: the panel, a microphone sample every fifth
+ * tick (8 kHz) and one update of the carrier.
+ * Receiving, both cores capture and decimate the radio's IQ (capture.c, from esp32-sdr-trx); core 0 demodulates it and runs the
+ * same 40 kHz panel and PTT tick between its blocks.
  */
 #include <stdbool.h>
 #include <stdint.h>
 
 #include "board.h"
+#include "fastmath.h"
 #include "esp_rom_regi2c.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter" /* ESP-IDF's ADC headers */
@@ -26,6 +30,7 @@
 #include "panel.h"
 #include "platform.h"
 #include "radio.h"
+#include "rx.h"
 #include "settings.h"
 #include "soc/gpio_reg.h"
 #include "soc/io_mux_reg.h"
@@ -223,37 +228,6 @@ static float biquad(struct biquad *f, float x)
     return y;
 }
 
-static float absf(float x) { return x < 0 ? -x : x; }
-
-/* 1 / sqrt(x) for x > 0, two Newton steps (relative error below 1e-5). */
-static float rsqrtf(float x)
-{
-    union {
-        float f;
-        uint32_t u;
-    } v = {.f = x};
-    v.u = 0x5F3759DFu - (v.u >> 1);
-    v.f *= 1.5f - 0.5f * x * v.f * v.f;
-    v.f *= 1.5f - 0.5f * x * v.f * v.f;
-    return v.f;
-}
-
-/* atan2 with an error below 1e-5 rad (0.002 Hz at 40 kHz updates). */
-static float atan2_approx(float y, float x)
-{
-    float ax = absf(x), ay = absf(y);
-    if (ax == 0 && ay == 0)
-        return 0;
-    bool swap = ay > ax;
-    float t = swap ? ax / ay : ay / ax, t2 = t * t;
-    float a = t * (0.9998660f + t2 * (-0.3302995f + t2 * (0.1801410f + t2 * (-0.0851330f + t2 * 0.0208351f))));
-    if (swap)
-        a = 1.5707963f - a;
-    if (x < 0)
-        a = 3.1415927f - a;
-    return y < 0 ? -a : a;
-}
-
 static struct {
     float dc, env, x[31];
     struct biquad hp, lp;
@@ -449,12 +423,45 @@ static unsigned cw_gain(unsigned full, uint32_t ticks)
     return full + (TX_GAIN_WEAKEST - full) * (RAMP_TICKS - ticks) / RAMP_TICKS;
 }
 
-enum state { IDLE, CQ, TX };
+enum state { IDLE, CQ, TX }; /* IDLE: receiving */
 
-void core1_main(void) /* referenced by startup.S; core 1 is never started */
+/* ---- receiver ------------------------------------------------------------------------------------------------------ */
+
+static struct button ptt = {.gpio = PTT_GPIO};
+static bool save_pending, cq_pending;
+static uint32_t rx_lo_hz;
+
+/* The frequency to program for `hz`, with XTAL_PPB; float, because it also runs while receiving (no 64-bit helpers there). */
+static uint32_t corrected(uint32_t hz) { return hz + (int32_t)((float)hz * (XTAL_PPB * 1e-9f)); }
+
+static int temperature_c(void) { return THERMAL ? (int)(th.start_c + 0.5f) : -1000; }
+
+/* Core 0, between the decimator's blocks, at TICK_HZ: PTT and the panel. Anything the receiver cannot do on the fly stops it. */
+static void rx_tick(void)
 {
-    for (;;) {
+    uint32_t in = REG(GPIO_IN_REG);
+    button_poll(&ptt, in);
+    unsigned ev = panel_tick(in, PANEL_RX, temperature_c());
+    /* A confirmed change is saved, and the receiver restarts with it (the mode filter is designed outside a run). */
+    bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(settings.dial_hz) - rx_lo_hz), settings.mode);
+    save_pending |= (ev & PANEL_SAVE) != 0;
+    cq_pending |= (ev & PANEL_SEND_CQ) != 0;
+    if (ptt.down || save_pending || cq_pending || retune)
+        rx_stop();
+}
+
+/* Receives until PTT, SEND CQ, a save or a retune outside the passband; the LO sits RX_LO_OFFSET_HZ below the dial. */
+static void receive(void)
+{
+    uint32_t want = corrected(settings.dial_hz);
+    if (!radio_beacon_receive(want - RX_LO_OFFSET_HZ, &rx_lo_hz) || !rx_tune((int32_t)(want - rx_lo_hz), settings.mode)) {
+        for (unsigned i = 0; i < TICK_HZ / 100; i++) { /* the PLL did not lock: 10 ms of panel and PTT, then again */
+            delay_us(TICK_CYCLES / (CPU_HZ / 1000000));
+            rx_tick();
+        }
+        return;
     }
+    rx_run(rx_tick, TICK_HZ);
 }
 
 void app_main(void)
@@ -466,18 +473,44 @@ void app_main(void)
     radio_init();
     input_pin(PTT_GPIO);
     panel_init();
+    rx_init();
+    start_core1(); /* core1_main() in capture.c: core 1's half of every receive run */
     mic_init();
     cw_build();
     set_frequency(settings.dial_hz);
     thermal_start();
 
-    struct button ptt = {.gpio = PTT_GPIO};
     enum state state = CQ;
-    bool save_pending = false;
     unsigned cw_index = 0, audio_phase = 0, gain_prev = TX_GAIN_WEAKEST, fade = 0;
     uint32_t element_ticks = 0, element_length = 0, dot_ticks = TICK_HZ * 12u / 10u / settings.wpm, tx_ticks = 0, retry = 0;
     uint32_t next = cpu_cycles();
     for (;;) {
+        if (state == IDLE) {
+            if (save_pending) { /* with the receiver stopped: the flash erase blocks */
+                save_pending = false;
+                settings_save();
+            }
+            if (!ptt.down && !cq_pending)
+                receive();
+            if (ptt.down) {
+                state = TX;
+                tx_ticks = 0;
+                fade = 0;
+            } else if (cq_pending) {
+                state = CQ;
+                cw_index = 0;
+                element_ticks = element_length = 0;
+                dot_ticks = TICK_HZ * 12u / 10u / settings.wpm;
+            }
+            cq_pending = false;
+            if (state == IDLE)
+                continue;
+            tuned = false; /* the receiver had the PLL */
+            set_frequency(settings.dial_hz);
+            thermal_start();
+            next = cpu_cycles();
+            continue;
+        }
         while ((int32_t)(cpu_cycles() - next) < 0) {
         }
         next += TICK_CYCLES;
@@ -490,8 +523,7 @@ void app_main(void)
             audio_phase = 0;
             audio_sample();
         }
-        unsigned ev = panel_tick(in, state == IDLE ? PANEL_STANDBY : state == CQ ? PANEL_CQ : PANEL_TX,
-                                 THERMAL ? (int)(th.start_c + 0.5f) : -1000);
+        unsigned ev = panel_tick(in, state == CQ ? PANEL_CQ : PANEL_TX, temperature_c());
         if (ev & PANEL_TUNE)
             set_frequency(settings.dial_hz);
         if (ev & PANEL_SAVE)
@@ -501,29 +533,17 @@ void app_main(void)
             set_frequency(settings.dial_hz);
         }
 
-        if (ptt.down && state != TX) {
+        if (ptt.down && state != TX) { /* PTT ends a CQ call */
             key(false);
-            if (state == IDLE)
-                thermal_start();
             state = TX;
             tx_ticks = 0;
             fade = 0;
-        } else if ((ev & PANEL_SEND_CQ) && state == IDLE) {
-            thermal_start();
-            state = CQ;
-            cw_index = 0;
-            element_ticks = element_length = 0;
-            dot_ticks = TICK_HZ * 12u / 10u / settings.wpm;
-        }
-        if (save_pending && state == IDLE) {
-            save_pending = false;
-            settings_save(); /* the loop stops for the erase; the carrier is off */
         }
 
         float level = level_ratio[settings.atten_db];
         unsigned full = gain_code(level);
         switch (state) {
-        case IDLE:
+        case IDLE: /* receive() at the top of the loop; the settings are saved there */
             break;
         case CQ:
             thermal_tick();

@@ -217,7 +217,7 @@ static void field(unsigned page, unsigned x, const char *s, enum field f)
 }
 
 /*
- *   USB                STBY     mode; TX or CQ inverted while sending
+ *   USB                 RX      mode; TX or CQ inverted while sending
  *   ----------------------------
  *   2400.277.00                 frequency, twice the size; the digit under the cursor inverted while edited
  *
@@ -236,8 +236,8 @@ static void draw(unsigned part)
         oled_clear(0);
         oled_clear(1);
         field(0, 0, mode_names[v->mode], F_MODE);
-        oled_text(0, 104, ui.state == PANEL_TX ? " TX " : ui.state == PANEL_CQ ? " CQ " : "STBY");
-        if (ui.state != PANEL_STANDBY)
+        oled_text(0, 104, ui.state == PANEL_TX ? " TX " : ui.state == PANEL_CQ ? " CQ " : " RX ");
+        if (ui.state != PANEL_RX)
             oled_invert(0, 103, 128);
         oled_line(1, 0, 128, 0x08);
         break;

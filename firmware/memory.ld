@@ -6,22 +6,28 @@
  *   core 1 code                         0x40378000  own instruction bank
  *   data, .bss and stacks               0x3FCA0000..0x3FCAFFFF
  *   capture banks 0..3                  0x3FCB0000..0x3FCEFFFF (ADC writer)
- * Each transmit kernel sits at a fixed address at the top of its core's bank.
- * Capture bank 3 overlaps the ROM's working memory; see libc.c.
+ * Capture bank 3 overlaps the ROM's working memory; see libc.c and capture.c.
+ * ESP32-RTX-SA: no transmit kernels (the receiver decimates on the chip), core 1's bank ends where the exception vectors
+ * start (Makefile) and the SDK's start-up code follows them, the data region is larger for the decimator's taps, and core 1
+ * (capture and decimation only) has a smaller stack.
  */
 ENTRY(core0_start)
 
 MEMORY {
     vectors (RX)  : ORIGIN = 0x40374000, LENGTH = 0x4000
-    core1   (RX)  : ORIGIN = 0x40378000, LENGTH = 0x8000
+    core1   (RX)  : ORIGIN = 0x40378000, LENGTH = 0x4000
+    cold    (RX)  : ORIGIN = 0x4037D000, LENGTH = 0x3000
     core0   (RX)  : ORIGIN = 0x40380000, LENGTH = 0x10000
-    data    (RW)  : ORIGIN = 0x3FCA0000, LENGTH = 0x2000
-    work    (RW)  : ORIGIN = 0x3FCA2000, LENGTH = 0xE000
+    data    (RW)  : ORIGIN = 0x3FCA0000, LENGTH = 0x3000
+    work    (RW)  : ORIGIN = 0x3FCA3000, LENGTH = 0xD000
     capture (RW)  : ORIGIN = 0x3FCB0000, LENGTH = 0x40000
 }
 
 SECTIONS {
     .vectors : ALIGN(1024) { KEEP(*(.vectors)) } > vectors
+
+    /* Start-up code of the SDK clock sources: after the exception vectors (Makefile), in the rest of core 1's bank. */
+    .cold_text : ALIGN(16) { *rtc_*.o(.literal .literal.* .text .text.*) } > cold
 
     .text : ALIGN(16) {
         *(.literal .literal.* .text .text.*)
@@ -29,9 +35,6 @@ SECTIONS {
     } > core0
 
     .core1_text : ALIGN(16) { *(.core1_text .core1_text.*) } > core1
-
-    .tx_lane0 0x4038F000 : { KEEP(*(.tx_lane0)) } > core0
-    .tx_lane1 0x4037F000 : { KEEP(*(.tx_lane1)) } > core1
 
     .data : ALIGN(16) {
         *(.rodata .rodata.* .data .data.* .sdata .sdata.*)
@@ -48,7 +51,7 @@ SECTIONS {
     .stacks (NOLOAD) : ALIGN(16) {
         . += 0x4000;
         core0_stack_top = .;
-        . += 0x2000;
+        . += 0x1000;
         core1_stack_top = .;
     } > work
 
@@ -69,7 +72,3 @@ SECTIONS {
 
     /DISCARD/ : { *(.comment .note.GNU-stack .eh_frame .xtensa.info .xt.lit .xt.prop .xt.prop.* .xt.lit.*) }
 }
-
-ASSERT(ADDR(.text) + SIZEOF(.text) <= 0x4038F000, "core 0 code overlaps its transmit kernel")
-ASSERT(ADDR(.core1_text) + SIZEOF(.core1_text) <= 0x4037F000, "core 1 code overlaps its transmit kernel")
-ASSERT(SIZEOF(.tx_lane0) > 0 && SIZEOF(.tx_lane1) > 0, "transmit kernels missing")
