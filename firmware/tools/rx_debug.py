@@ -5,7 +5,7 @@ saves a spectrum and waterfall (PNG, needs matplotlib) and the audio (WAV).
 
     python3 tools/rx_debug.py [PORT [SECONDS [PNG [WAV]]]]      defaults: /dev/ttyACM0, 4 s
 
-The port has data only while the board receives (not during the CQ call at boot or while PTT is held).
+The port has data only while the board receives (not during a CQ call or while PTT is held).
 """
 import os, struct, sys, termios, time
 import numpy as np

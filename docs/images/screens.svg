@@ -9075,5 +9075,5 @@
 <rect x="1618.00" y="26.00" width="1.80" height="1.80" fill="#bfe8ff"/>
 <rect x="1618.00" y="28.00" width="1.80" height="1.80" fill="#bfe8ff"/>
 <rect x="1618.00" y="36.00" width="1.80" height="1.80" fill="#bfe8ff"/>
-<text x="1492" y="168" font-size="13" text-anchor="middle" fill="#333">CQ call at boot</text>
+<text x="1492" y="168" font-size="13" text-anchor="middle" fill="#333">SEND CQ: the CW call</text>
 </svg>

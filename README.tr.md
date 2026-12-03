@@ -3,8 +3,8 @@
 [English](README.md) | **Türkçe**
 
 Bir ESP32-S3 geliştirme kartı, küçük bir OLED ekran, bir döner enkoder, birkaç buton ve bir mikrofonla 13 cm bandı
-(2320–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve her resetten sonra CW ile CQ çağrısı
-yapar. PTT basılı tutulduğunda **USB, LSB, AM veya FM** ses gönderir ya da **CW** anahtarlar. Frekans, mod, güç ve CW hızı ön
+(2320–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve almaya başlar.
+PTT basılı tutulduğunda **USB, LSB, AM veya FM** ses gönderir ya da **CW** anahtarlar; paneldeki **SEND CQ** bir CW çağrısı gönderir. Frekans, mod, güç ve CW hızı ön
 panelden ayarlanır; ayarlar reset sonrasında da korunur. PTT bırakıldığında aynı imaj seçili modda alır ve sesi GPIO 18'den PWM olarak verir
 (USB modunda havada denendi, bkz. Ölçümler).
 
@@ -16,7 +16,7 @@ panelden ayarlanır; ayarlar reset sonrasında da korunur. PTT bırakıldığın
 > **h0m3us3r'ın [eSpDR](https://github.com/h0m3us3r/eSpDR)** projesinin üzerine kurulu.
 > ESP32-RTX-SA bu çalışmayı bağımsız bir telsiz olarak paketler. Bu projenin kendi katkıları şunlar:
 > - ön panel, ekran ve ayarların saklanması
-> - açılıştaki CQ çağrısı ve PTT
+> - CQ çağrısı ve PTT
 > - LSB, AM ve FM modları ile CW anahtarı.
 >
 > Hangi dosyanın nereden geldiği [NOTICE](NOTICE) dosyasında yazılı.
@@ -58,7 +58,7 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 | | |
 |---|---|
 | Bant | 2320.000–2450.000 MHz, 10 Hz adım: 13 cm bandının (2300–2450 MHz) vericinin ulaşabildiği kısmı |
-| Modlar | CW (açılışta CQ çağrısı, ayrıca PTT ile düz anahtar), USB, LSB, AM, FM (dar, ±2.5 kHz) |
+| Modlar | CW (panelden CQ çağrısı, ayrıca PTT ile düz anahtar), USB, LSB, AM, FM (dar, ±2.5 kHz) |
 | Güç | 0 ile −17 dB arası, 1 dB adım (çipin 18 dB'lik kazanç kontrol aralığı) |
 | CW | 5–40 WPM, 5 ms yükselme/düşme; mesaj derleme sırasında belirlenir |
 | Ekran | 128×64 OLED, **SH1106 (1.3") veya SSD1306 (0.96")**, panelden seçilir; I2C adresi 0x3C veya 0x3D otomatik bulunur |
@@ -119,8 +119,8 @@ PSRAM) kullanılmaz. Pinler `firmware/src/panel.h` ve `main.c` içinde `#define`
 
 ![Ekranlar](docs/images/screens.svg)
 
-Açılışta telsiz kayıtlı hızda `CQ CQ CQ DE TANET-777 TANET-777 KN` gönderir; sağ üstte **CQ** yazar. Ardından PTT'ye basılana
-kadar alır (**RX**). PTT çağrıyı keser.
+Açılışta telsiz PTT'ye basılana kadar alır (**RX**). **SEND CQ** kayıtlı hızda `CQ CQ CQ DE TANET-777 TANET-777 KN` gönderir;
+sağ üstte **CQ** yazar. PTT çağrıyı keser.
 
 | | Gezinme (alanın altı çizili) | Düzenleme (alan ters renkli) |
 |---|---|---|
@@ -196,7 +196,7 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 
 | | Sonuç |
 |---|---|
-| CW | açılış çağrısı çözülüyor; 15 ve 20 WPM ölçüldü |
+| CW | CQ çağrısı çözülüyor; 15 ve 20 WPM ölçüldü |
 | USB | ton taşıyıcının 1.0 kHz üstünde; taşıyıcı −22 dB, karşı yan bant −34 dB'nin altında |
 | LSB | ton taşıyıcının 1.0 kHz altında; taşıyıcı −18 dB, karşı yan bant −32 dB |
 | AM | ±1 kHz'de yan bantlar −8 / −11.5 dBc (yaklaşık %65 modülasyon; asimetri kazanç kontrolünün faz kaymasından) |
