@@ -63,7 +63,8 @@ MAX9814 microphone module, buttons.</sub></p>
 | CW | 5–40 WPM, 5 ms rise and fall; the message is set at build time |
 | Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, selectable on the panel; found at I2C address 0x3C or 0x3D |
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT; operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
-| Settings | frequency, mode, power, WPM and display type are kept in the flash |
+| Settings | frequency, mode, power, WPM, display type, QO-100 mode and its offsets are kept in the flash |
+| QO-100 tuning | the screen shows the downlink (dial + 8089.5 MHz); RX and TX offsets of ±999.99 kHz; PTT sends 200 ms of carrier, then listens for 800 ms, and again |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
 | Receiver | USB, LSB, CW, AM, FM (only USB checked on the air); 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
 | Host | none. The image boots from the flash; USB is needed only to write the image |
@@ -136,8 +137,24 @@ receives (**RX**) until PTT is pressed. PTT interrupts the call.
 - **WPM.** 5–40.
 - **SEND CQ.** Sends the CW message again.
 - **SH1106 / SSD1306.** Shifts the picture by the SH1106's two columns. Both types work either way, only 2 pixels apart.
+- **QO OFF / QO-100.** QO-100 tuning, see below.
+- **RX, TX** (QO-100 only). The receive and transmit offsets in kHz. K1 and K2 move the cursor over the 100 kHz to 10 Hz digits.
 
-The bottom line shows the chip temperature that was read at the start of the last transmission.
+The top line also shows the chip temperature that was read at the start of the last transmission (**K3:OK** while a field is
+edited).
+
+### QO-100 tuning
+
+To hear your own signal come back from the satellite, the downlink (10489.5–10490 MHz) has to reach the board at 2.4 GHz, for
+example from an LNB whose local oscillator is changed to 8089.5 MHz. With **QO-100** selected:
+
+- The frequency on the screen is the downlink: the dial plus 8089.5 MHz (`10489.777.00` for a dial of 2400.277 MHz).
+- The board transmits at the dial plus the **TX** offset and receives at the dial plus the **RX** offset. The RX offset takes up
+  the error of the LNB's oscillator, the TX offset that of the board's crystal.
+- Holding PTT sends 200 ms of plain carrier (in every mode), then listens for 800 ms, and repeats. The return of each send
+  arrives about 250 ms after it starts, inside the listening time. Released, the board receives as usual.
+
+The times are `QO_SEND_TICKS` and `QO_LISTEN_TICKS` in `firmware/src/main.c`.
 
 ## Build and flash
 
@@ -183,6 +200,7 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 | FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |
 | Timing | worst loop pass 21.3 µs of 25 µs with the display redrawing during USB; no overruns |
 | Settings | written to and read back from the flash; frequency and WPM restored after a reset |
+| QO-100 tuning | with PTT held: carrier 201 ms, then 867 ms off (21 ms to receiving, 800 ms listening, about 41 ms back to transmitting), a period of 1.07 s; the receiver runs 226 ms after the carrier starts, before the satellite's return (about 250 ms). Measured with a PlutoSDR and `tools/rx_debug.py`, without a satellite |
 | Receiver | USB, a PlutoSDR tone at 0 dB gain, read with `tools/rx_debug.py`: 47–52 dB above the noise in the 31.25 ksps IQ, a 1.1 kHz audio tone 80 dB above its spectrum's median; no lost samples; the tone appeared 4.5 kHz above the PlutoSDR's setting |
 
 ### Known limitations

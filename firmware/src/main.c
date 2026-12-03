@@ -5,7 +5,10 @@
  *   PTT released     receives the selected mode (rx.c): USB, LSB, CW, AM or FM, audio as PWM on RX_AUDIO_GPIO
  *   PTT low          transmits in the selected mode: USB, LSB, AM or FM voice from the microphone on MIC_GPIO, or in CW a carrier
  *                    for as long as PTT is held (a straight key)
- *   front panel      display, encoder and buttons (panel.c): frequency, mode, level, CW speed, display type, SEND CQ
+ *   front panel      display, encoder and buttons (panel.c): frequency, mode, level, CW speed, display type, SEND CQ, QO-100
+ *   QO-100 tuning    (a setting) PTT held sends QO_SEND_TICKS of carrier, then listens for QO_LISTEN_TICKS, and again: the
+ *                    satellite's return of each send arrives about 250 ms after it. Transmits at dial + tx_off_hz and receives at
+ *                    dial + rx_off_hz (the downlink converted to 2.4 GHz by an LNB with an 8089.5 MHz LO, its error in rx_off_hz)
  *
  * Transmitting, the carrier is the ESP32-S3's own PHY test tone, steered 40 000 times a second in frequency (the low byte of the PLL
  * word) and in level (the gain code): polar modulation, as found and measured in esp32-sdr-trx by Jochen Hammes (jochenhammes), on
@@ -82,12 +85,18 @@
 #define LEAD_TICKS 800u                            /* 20 ms of plain carrier before the voice, as espdr-tx */
 #define DEBOUNCE_TICKS 800u                        /* 20 ms */
 #define RETRY_TICKS TICK_HZ                        /* retune after a failed tune once a second */
+#define QO_SEND_TICKS (TICK_HZ / 5)                /* QO-100 tuning: 200 ms of carrier, over before its return (~250 ms) starts */
+#define QO_LISTEN_TICKS (TICK_HZ * 4 / 5)          /* then 800 ms of listening */
 
 #define Q4_PER_RADIAN 222.52f /* TICK_HZ / (2 pi) / (30 MHz / 65536 / 16) */
 #define MAX_Q4 ((TX_MAX_STEPS - 2) * 16)
 #define FM_Q4 (FM_DEV_HZ / (30e6f / 65536 / 16)) /* 1/16 word steps at full scale */
 
 /* ---- frequency ----------------------------------------------------------------------------------------------------- */
+
+/* Where the radio transmits and receives: the dial, moved by the offsets in QO-100 mode. */
+static uint32_t tx_hz(void) { return settings.dial_hz + (settings.qo100 ? settings.tx_off_hz : 0); }
+static uint32_t rx_hz(void) { return settings.dial_hz + (settings.qo100 ? settings.rx_off_hz : 0); }
 
 static uint32_t word;
 static int32_t static_q16; /* dial frequency minus the PLL word, in word steps, Q16 */
@@ -430,6 +439,7 @@ enum state { IDLE, CQ, TX }; /* IDLE: receiving */
 static struct button ptt = {.gpio = PTT_GPIO};
 static bool save_pending, cq_pending;
 static uint32_t rx_lo_hz;
+static uint32_t listen_ticks; /* QO-100 tuning: listening left before the next send while PTT is held; 0: no limit */
 
 /* The frequency to program for `hz`, with XTAL_PPB; float, because it also runs while receiving (no 64-bit helpers there). */
 static uint32_t corrected(uint32_t hz) { return hz + (int32_t)((float)hz * (XTAL_PPB * 1e-9f)); }
@@ -443,17 +453,24 @@ static void rx_tick(void)
     button_poll(&ptt, in);
     unsigned ev = panel_tick(in, PANEL_RX, temperature_c());
     /* A confirmed change is saved, and the receiver restarts with it (the mode filter is designed outside a run). */
-    bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(settings.dial_hz) - rx_lo_hz), settings.mode);
+    bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(rx_hz()) - rx_lo_hz), settings.mode);
     save_pending |= (ev & PANEL_SAVE) != 0;
     cq_pending |= (ev & PANEL_SEND_CQ) != 0;
-    if (ptt.down || save_pending || cq_pending || retune)
+    if (listen_ticks) {
+        if (!ptt.down)
+            listen_ticks = 0; /* released: receive on */
+        else
+            listen_ticks--; /* at 0 the next send starts */
+    }
+    if ((ptt.down && !listen_ticks) || save_pending || cq_pending || retune)
         rx_stop();
 }
 
-/* Receives until PTT, SEND CQ, a save or a retune outside the passband; the LO sits RX_LO_OFFSET_HZ below the dial. */
+/* Receives until PTT (in QO-100 tuning: the end of the listening), SEND CQ, a save or a retune outside the passband; the LO sits
+ * RX_LO_OFFSET_HZ below the receive frequency. */
 static void receive(void)
 {
-    uint32_t want = corrected(settings.dial_hz);
+    uint32_t want = corrected(rx_hz());
     if (!radio_beacon_receive(want - RX_LO_OFFSET_HZ, &rx_lo_hz) || !rx_tune((int32_t)(want - rx_lo_hz), settings.mode)) {
         for (unsigned i = 0; i < TICK_HZ / 100; i++) { /* the PLL did not lock: 10 ms of panel and PTT, then again */
             delay_us(TICK_CYCLES / (CPU_HZ / 1000000));
@@ -477,7 +494,7 @@ void app_main(void)
     start_core1(); /* core1_main() in capture.c: core 1's half of every receive run */
     mic_init();
     cw_build();
-    set_frequency(settings.dial_hz);
+    set_frequency(tx_hz());
     thermal_start();
 
     enum state state = CQ;
@@ -490,9 +507,9 @@ void app_main(void)
                 save_pending = false;
                 settings_save();
             }
-            if (!ptt.down && !cq_pending)
+            if ((!ptt.down || listen_ticks) && !cq_pending)
                 receive();
-            if (ptt.down) {
+            if (ptt.down && !listen_ticks) {
                 state = TX;
                 tx_ticks = 0;
                 fade = 0;
@@ -506,7 +523,7 @@ void app_main(void)
             if (state == IDLE)
                 continue;
             tuned = false; /* the receiver had the PLL */
-            set_frequency(settings.dial_hz);
+            set_frequency(tx_hz());
             thermal_start();
             next = cpu_cycles();
             continue;
@@ -525,12 +542,12 @@ void app_main(void)
         }
         unsigned ev = panel_tick(in, state == CQ ? PANEL_CQ : PANEL_TX, temperature_c());
         if (ev & PANEL_TUNE)
-            set_frequency(settings.dial_hz);
+            set_frequency(tx_hz());
         if (ev & PANEL_SAVE)
             save_pending = true;
         if (!tuned && ++retry >= RETRY_TICKS) {
             retry = 0;
-            set_frequency(settings.dial_hz);
+            set_frequency(tx_hz());
         }
 
         if (ptt.down && state != TX) { /* PTT ends a CQ call */
@@ -567,12 +584,14 @@ void app_main(void)
             break;
         case TX:
             thermal_tick();
-            if (!ptt.down) {
-                if (settings.mode == MODE_CW && keyed && fade < RAMP_TICKS) { /* key up: the falling edge first */
+            if (!ptt.down || (settings.qo100 && tx_ticks >= QO_SEND_TICKS)) {
+                if ((settings.mode == MODE_CW || settings.qo100) && keyed && fade < RAMP_TICKS) { /* key up: the falling edge first */
                     emit(cw_gain(full, RAMP_TICKS - ++fade), 0);
                     break;
                 }
                 key(false);
+                if (settings.qo100 && ptt.down)
+                    listen_ticks = QO_LISTEN_TICKS;
                 state = IDLE;
                 break;
             }
@@ -581,7 +600,7 @@ void app_main(void)
             if (!keyed)
                 break;
             tx_ticks++;
-            if (settings.mode == MODE_CW) {
+            if (settings.mode == MODE_CW || settings.qo100) { /* QO-100 tuning sends a plain carrier in every mode */
                 emit(cw_gain(full, tx_ticks), 0);
                 break;
             }
