@@ -2,10 +2,11 @@
 
 **English** | [Türkçe](README.tr.md)
 
-An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a microphone make a transmitter for the 13 cm band
+An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
 (2400–2450 MHz). It works without a PC: it boots from the flash and sends a CQ call in CW at every reset. Hold PTT to transmit
 **USB, LSB, AM or FM** voice, or to key **CW**. The front panel sets the frequency, mode, power and CW speed, and the settings
-survive a reset.
+survive a reset. With PTT released, the same image receives the selected mode and plays the audio as PWM on GPIO 18
+(experimental, see Known limitations).
 
 > **This project is built on the research of Jochen Hammes ([@jochenhammes](https://github.com/jochenhammes)).**
 > He found and measured how to turn the ESP32-S3's own Wi-Fi radio into a transmitter in
@@ -64,6 +65,7 @@ MAX9814 microphone module, buttons.</sub></p>
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT; operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
 | Settings | frequency, mode, power, WPM and display type are kept in the flash |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
+| Receiver | **experimental, not yet verified on the air**: USB, LSB, CW, AM, FM; 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
 | Host | none. The image boots from the flash; USB is needed only to write the image |
 
 ## Block diagram
@@ -107,6 +109,7 @@ with an instrumented build.
 | **17** | **K3** | edit / confirm (saves) |
 | **4** | **PTT** | transmit while held |
 | **1** | microphone **OUT** | ADC1 channel 0, 0 to 3.1 V |
+| **18** | audio **out** | PWM, 78 kHz carrier: an RC low-pass (for example 1 kΩ + 100 nF) and a small amplifier to a speaker or headphones |
 
 All inputs use the internal pull-ups and are active low. GPIO 0, 3, 45 and 46 (strapping pins), 19 and 20 (USB) and 26–37
 (flash, PSRAM) are not used. Pins are `#define`s in `firmware/src/panel.h` and `main.c`.
@@ -115,8 +118,8 @@ All inputs use the internal pull-ups and are active low. GPIO 0, 3, 45 and 46 (s
 
 ![Screens](docs/images/screens.svg)
 
-At power-up the radio sends `CQ CQ CQ DE TANET-777 TANET-777 KN` at the saved speed (top right shows **CQ**). After that it is on
-standby (**STBY**). PTT interrupts the call.
+At power-up the radio sends `CQ CQ CQ DE TANET-777 TANET-777 KN` at the saved speed (top right shows **CQ**). After that it
+receives (**RX**) until PTT is pressed. PTT interrupts the call.
 
 | | Browse (a field is underlined) | Edit (the field is inverted) |
 |---|---|---|
@@ -174,6 +177,9 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 
 ### Known limitations
 
+- **Receiver not verified.** The receive chain runs without drops or audio gaps, but on this board neither it nor the
+  receiver of esp32-sdr-trx heard a PlutoSDR test tone at 2400 MHz, even at full power. The cause (board, antenna or a common
+  radio setting) is not yet known.
 - **Crystal error.** The board's frequency is only as good as its 40 MHz crystal. This one was 55 kHz low at 2400 MHz (PlutoSDR
   reference error included); set `XTAL_PPB` to correct it.
 - **Thermal drift.** The model numbers are those of esp32-sdr-trx's board 1, not of every board. On another board, the first 16 s
@@ -188,11 +194,13 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 
 ```
 firmware/
-  src/main.c        transmitter loop, modes, microphone, CW, thermal correction
+  src/main.c        PTT: receive or transmit; modes, microphone, CW, thermal correction
+  src/rx.c          receiver: NCO, filters, demodulators, AGC, PWM audio
+  src/capture.c ... IQ capture and decimator (from esp32-sdr-trx)
   src/panel.c       front panel: fields, encoder, buttons, screen
   src/oled.c        SSD1306 / SH1106 driver, non-blocking bit-banged I2C
   src/settings.c    settings record in the flash (ROM SPI flash routines)
-  src/radio.c ...   radio bring-up and transmitter entry points (from esp32-sdr-trx)
+  src/radio.c ...   radio bring-up, receiver and transmitter entry points (from esp32-sdr-trx)
   flash/            ESP-IDF bootloader and partition table
 docs/images/        drawings (generated SVG)
 ```
