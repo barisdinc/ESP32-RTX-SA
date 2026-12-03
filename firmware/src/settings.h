@@ -12,10 +12,15 @@ struct settings {
     uint8_t atten_db; /* output level below the maximum, 0 .. ATTEN_MAX_DB */
     uint8_t wpm;      /* CW speed */
     uint8_t sh1106;   /* display: 1 SH1106 (1.3 inch modules), 0 SSD1306 (0.96 inch) */
+    uint8_t qo100;    /* 1: QO-100 tuning: the screen shows the downlink, the offsets apply, PTT alternates short sends and listening */
+    int32_t rx_off_hz; /* QO-100: receive at dial + rx_off_hz (the IF of the converted downlink; corrects the LNB's error) */
+    int32_t tx_off_hz; /* QO-100: transmit at dial + tx_off_hz */
 };
 
-#define DIAL_MIN_HZ 2400000000u
+#define DIAL_MIN_HZ 2320000000u /* the 13 cm band as far as the transmitter reaches (TX_MIN_HZ); the band itself starts at 2300 MHz */
 #define DIAL_MAX_HZ 2450000000u
+#define QO100_DOWNLINK_HZ 8089500000ull /* downlink minus uplink of the QO-100 narrowband transponder (10489.5 - 2400 MHz) */
+#define OFFSET_MAX_HZ 999990            /* RX and TX offsets: +-999.99 kHz in 10 Hz steps */
 #define ATTEN_MAX_DB 17
 #define WPM_MIN 5
 #define WPM_MAX 40

@@ -3,10 +3,10 @@
 **English** | [Türkçe](README.tr.md)
 
 An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
-(2400–2450 MHz). It works without a PC: it boots from the flash and sends a CQ call in CW at every reset. Hold PTT to transmit
+(2320–2450 MHz). It works without a PC: it boots from the flash and sends a CQ call in CW at every reset. Hold PTT to transmit
 **USB, LSB, AM or FM** voice, or to key **CW**. The front panel sets the frequency, mode, power and CW speed, and the settings
 survive a reset. With PTT released, the same image receives the selected mode and plays the audio as PWM on GPIO 18
-(experimental, see Known limitations).
+(checked on the air in USB, see Measured).
 
 > **This project is built on the research of Jochen Hammes ([@jochenhammes](https://github.com/jochenhammes)).**
 > He found and measured how to turn the ESP32-S3's own Wi-Fi radio into a transmitter in
@@ -38,8 +38,8 @@ need an amplifier and a dish (see the notes below).
 > **Transmitting needs an amateur radio licence** that covers the frequency, the mode and your call sign. Change `CW_MESSAGE` in
 > `firmware/src/main.c` to your own call before you transmit. `TANET-777` is only the example in this repository.
 >
-> **Despite the "transceiver" in its name, this firmware only transmits.** The ESP32-S3's receiver is part of esp32-sdr-trx, where a
-> PC does the demodulation. It is not part of this stand-alone image.
+> **The receiver is a Wi-Fi front end.** It hears strong nearby signals well, but expect Wi-Fi-class sensitivity, far below that
+> of a PlutoSDR (esp32-sdr-trx's receiver guide).
 >
 > **The output is weak:** some microwatts from the module's PCB antenna, according to esp32-sdr-trx's measurements. Treat it as a
 > beacon or a test source for short distances, or follow it with a filtered amplifier.
@@ -57,15 +57,16 @@ MAX9814 microphone module, buttons.</sub></p>
 
 | | |
 |---|---|
-| Band | 2400.000–2450.000 MHz, 10 Hz steps |
+| Band | 2320.000–2450.000 MHz, 10 Hz steps: the 13 cm band (2300–2450 MHz) from where the transmitter reaches |
 | Modes | CW (boot CQ call, and PTT as a straight key), USB, LSB, AM, FM (narrow, ±2.5 kHz) |
 | Power | 0 to −17 dB in 1 dB steps (the chip's 18 dB gain control range) |
 | CW | 5–40 WPM, 5 ms rise and fall; the message is set at build time |
 | Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, selectable on the panel; found at I2C address 0x3C or 0x3D |
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT; operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
-| Settings | frequency, mode, power, WPM and display type are kept in the flash |
+| Settings | frequency, mode, power, WPM, display type, QO-100 mode and its offsets are kept in the flash |
+| QO-100 tuning | the screen shows the downlink (dial + 8089.5 MHz); RX and TX offsets of ±999.99 kHz; PTT sends 200 ms of carrier, then listens for 800 ms, and again |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
-| Receiver | **experimental, not yet verified on the air**: USB, LSB, CW, AM, FM; 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
+| Receiver | USB, LSB, CW, AM, FM (only USB checked on the air); 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
 | Host | none. The image boots from the flash; USB is needed only to write the image |
 
 ## Block diagram
@@ -136,8 +137,24 @@ receives (**RX**) until PTT is pressed. PTT interrupts the call.
 - **WPM.** 5–40.
 - **SEND CQ.** Sends the CW message again.
 - **SH1106 / SSD1306.** Shifts the picture by the SH1106's two columns. Both types work either way, only 2 pixels apart.
+- **QO OFF / QO-100.** QO-100 tuning, see below.
+- **RX, TX** (QO-100 only). The receive and transmit offsets in kHz. K1 and K2 move the cursor over the 100 kHz to 10 Hz digits.
 
-The bottom line shows the chip temperature that was read at the start of the last transmission.
+The top line also shows the chip temperature that was read at the start of the last transmission (**K3:OK** while a field is
+edited).
+
+### QO-100 tuning
+
+To hear your own signal come back from the satellite, the downlink (10489.5–10490 MHz) has to reach the board at 2.4 GHz, for
+example from an LNB whose local oscillator is changed to 8089.5 MHz. With **QO-100** selected:
+
+- The frequency on the screen is the downlink: the dial plus 8089.5 MHz (`10489.777.00` for a dial of 2400.277 MHz).
+- The board transmits at the dial plus the **TX** offset and receives at the dial plus the **RX** offset. The RX offset takes up
+  the error of the LNB's oscillator, the TX offset that of the board's crystal.
+- Holding PTT sends 200 ms of plain carrier (in every mode), then listens for 800 ms, and repeats. The return of each send
+  arrives about 250 ms after it starts, inside the listening time. Released, the board receives as usual.
+
+The times are `QO_SEND_TICKS` and `QO_LISTEN_TICKS` in `firmware/src/main.c`.
 
 ## Build and flash
 
@@ -161,6 +178,15 @@ Build-time settings at the top of `firmware/src/main.c`:
 - the AM depth, the FM deviation and the SSB pilot carrier
 - the thermal model (`THERMAL`, `TH_*`).
 
+To check the receiver without the display or an audio amplifier, build a debug image. While receiving, it sends the IQ around
+the station, the demodulated audio and the input level over the board's native USB port. `tools/rx_debug.py` reads them:
+
+```sh
+make BUILD=build-debug DEFS="-DRX_DEBUG=1"   # optional: -DRADIO_GAIN=N, receive gain selector (default 24)
+esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x10000 build-debug/rtx-sa.bin
+python3 tools/rx_debug.py /dev/ttyACM1 4 spectrum.png audio.wav   # the native USB port, not the UART
+```
+
 ## Measured
 
 On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz test tone replaced the microphone for the voice modes.
@@ -174,12 +200,13 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 | FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |
 | Timing | worst loop pass 21.3 µs of 25 µs with the display redrawing during USB; no overruns |
 | Settings | written to and read back from the flash; frequency and WPM restored after a reset |
+| QO-100 tuning | with PTT held: carrier 201 ms, then 867 ms off (21 ms to receiving, 800 ms listening, about 41 ms back to transmitting), a period of 1.07 s; the receiver runs 226 ms after the carrier starts, before the satellite's return (about 250 ms). Measured with a PlutoSDR and `tools/rx_debug.py`, without a satellite |
+| Receiver | USB, a PlutoSDR tone at 0 dB gain, read with `tools/rx_debug.py`: 47–52 dB above the noise in the 31.25 ksps IQ, a 1.1 kHz audio tone 80 dB above its spectrum's median; no lost samples; the tone appeared 4.5 kHz above the PlutoSDR's setting |
 
 ### Known limitations
 
-- **Receiver not verified.** The receive chain runs without drops or audio gaps, but on this board neither it nor the
-  receiver of esp32-sdr-trx heard a PlutoSDR test tone at 2400 MHz, even at full power. The cause (board, antenna or a common
-  radio setting) is not yet known.
+- **Receiver.** Only USB has been checked on the air. The chip has a strong spur at exactly 2400.000 and 2440.000 MHz
+  (esp32-sdr-trx's receiver guide): a test tone there was not heard; the same tone a few hundred kHz higher was.
 - **Crystal error.** The board's frequency is only as good as its 40 MHz crystal. This one was 55 kHz low at 2400 MHz (PlutoSDR
   reference error included); set `XTAL_PPB` to correct it.
 - **Thermal drift.** The model numbers are those of esp32-sdr-trx's board 1, not of every board. On another board, the first 16 s
@@ -202,6 +229,7 @@ firmware/
   src/settings.c    settings record in the flash (ROM SPI flash routines)
   src/radio.c ...   radio bring-up, receiver and transmitter entry points (from esp32-sdr-trx)
   flash/            ESP-IDF bootloader and partition table
+  tools/rx_debug.py reads the receiver's debug stream (RX_DEBUG=1)
 docs/images/        drawings (generated SVG)
 ```
 

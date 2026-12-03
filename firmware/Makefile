@@ -50,10 +50,12 @@ SDK_INCLUDES := -I. $(addprefix -I$(IDF)/,$(SDK_INCLUDE_DIRS))
 # radio.c, capture.c and dsp.c are shared with esp32-sdr-trx: these select its narrowband receiver, the transmitter and the
 # stand-alone entry points.
 RADIO_FLAGS := -DESPDR_NARROWBAND=1 -DESPDR_TX=1 -DESPDR_BEACON=1
+# Extra defines, e.g. make BUILD=build-debug DEFS="-DRX_DEBUG=1 -DRADIO_GAIN=58" (rx.c, radio.h).
+DEFS ?=
 
 COMMON_FLAGS := -g -mlongcalls -ffunction-sections -fdata-sections
 APP_CFLAGS := $(COMMON_FLAGS) -O3 -std=gnu11 -ffreestanding -fno-builtin -mtext-section-literals \
-	-fno-tree-loop-distribute-patterns -Wall -Wextra -Werror $(RADIO_FLAGS) $(APP_INCLUDES)
+	-fno-tree-loop-distribute-patterns -Wall -Wextra -Werror $(RADIO_FLAGS) $(DEFS) $(APP_INCLUDES)
 # ESP-IDF sources, compiled as ESP-IDF compiles them for its bootloader.
 SDK_CFLAGS := $(COMMON_FLAGS) -Os -std=gnu17 -freorder-blocks -fstrict-volatile-bitfields \
 	-fno-builtin-memcpy -fno-builtin-memset -fno-builtin-bzero \

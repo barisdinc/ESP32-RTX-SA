@@ -3,10 +3,10 @@
 [English](README.md) | **Türkçe**
 
 Bir ESP32-S3 geliştirme kartı, küçük bir OLED ekran, bir döner enkoder, birkaç buton ve bir mikrofonla 13 cm bandı
-(2400–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve her resetten sonra CW ile CQ çağrısı
+(2320–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve her resetten sonra CW ile CQ çağrısı
 yapar. PTT basılı tutulduğunda **USB, LSB, AM veya FM** ses gönderir ya da **CW** anahtarlar. Frekans, mod, güç ve CW hızı ön
 panelden ayarlanır; ayarlar reset sonrasında da korunur. PTT bırakıldığında aynı imaj seçili modda alır ve sesi GPIO 18'den PWM olarak verir
-(deneysel, bkz. Bilinen sınırlamalar).
+(USB modunda havada denendi, bkz. Ölçümler).
 
 > **Bu proje Jochen Hammes'in ([@jochenhammes](https://github.com/jochenhammes)) araştırmasına dayanmaktadır.**
 > ESP32-S3'ün kendi Wi-Fi radyosunu vericiye çevirmenin yolunu
@@ -38,8 +38,8 @@ amplifikatör ve çanak antenle güçlendirilmesi gerekir (aşağıdaki notlara 
 > **Yayın yapmak için amatör telsiz lisansı gerekir.** Lisans frekansı, modu ve çağrı işaretinizi kapsamalıdır. Yayına çıkmadan önce
 > `firmware/src/main.c` içindeki `CW_MESSAGE`'ı kendi çağrı işaretinizle değiştirin; `TANET-777` bu depodaki örnektir.
 >
-> **Adında "transceiver" (alıcı-verici) geçse de bu firmware sadece yayın yapar.** ESP32-S3'ün alıcısı esp32-sdr-trx projesinde, PC
-> üzerinde demodülasyonla çalışıyor. Bu bağımsız imajda yok.
+> **Alıcı bir Wi-Fi ön ucudur.** Yakındaki güçlü sinyalleri iyi duyar, ama hassasiyeti Wi-Fi düzeyindedir, bir PlutoSDR'ınkinin çok
+> altındadır (esp32-sdr-trx'in alıcı kılavuzu).
 >
 > **Çıkış gücü çok düşüktür:** esp32-sdr-trx'in ölçümlerine göre modülün PCB anteninden birkaç mikrowatt. Bunu kısa mesafeli bir
 > beacon ya da test kaynağı olarak düşünün, ya da arkasına filtreli bir amplifikatör koyun.
@@ -57,15 +57,16 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 
 | | |
 |---|---|
-| Bant | 2400.000–2450.000 MHz, 10 Hz adım |
+| Bant | 2320.000–2450.000 MHz, 10 Hz adım: 13 cm bandının (2300–2450 MHz) vericinin ulaşabildiği kısmı |
 | Modlar | CW (açılışta CQ çağrısı, ayrıca PTT ile düz anahtar), USB, LSB, AM, FM (dar, ±2.5 kHz) |
 | Güç | 0 ile −17 dB arası, 1 dB adım (çipin 18 dB'lik kazanç kontrol aralığı) |
 | CW | 5–40 WPM, 5 ms yükselme/düşme; mesaj derleme sırasında belirlenir |
 | Ekran | 128×64 OLED, **SH1106 (1.3") veya SSD1306 (0.96")**, panelden seçilir; I2C adresi 0x3C veya 0x3D otomatik bulunur |
 | Kontroller | butonlu EC11 enkoder, K1 K2 K3, PTT; kullanım [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) ile aynı |
-| Ayarlar | frekans, mod, güç, WPM ve ekran tipi flash'ta saklanır |
+| Ayarlar | frekans, mod, güç, WPM, ekran tipi, QO-100 modu ve ofsetleri flash'ta saklanır |
+| QO-100 ayarı | ekranda downlink görünür (frekans + 8089.5 MHz); ±999.99 kHz RX ve TX ofsetleri; PTT 200 ms taşıyıcı gönderir, 800 ms dinler, tekrar eder |
 | Frekans kararlılığı | esp32-sdr-trx'in termal kayma düzeltmesi (çip üstü sıcaklık sensörü ve kristal modeli); kristal hatası derleme sırasında girilir |
-| Alıcı | **deneysel, havada henüz doğrulanmadı**: USB, LSB, CW, AM, FM; 250 ksps IQ, LO frekansın 50 kHz altında, AGC, GPIO 18'den PWM ses |
+| Alıcı | USB, LSB, CW, AM, FM (havada yalnızca USB denendi); 250 ksps IQ, LO frekansın 50 kHz altında, AGC, GPIO 18'den PWM ses |
 | Bilgisayar | gerekmez. İmaj flash'tan açılır; USB sadece imajı yazmak için kullanılır |
 
 ## Blok diyagram
@@ -137,8 +138,24 @@ kadar alır (**RX**). PTT çağrıyı keser.
 - **SEND CQ.** CW mesajını tekrar gönderir.
 - **SH1106 / SSD1306.** Görüntüyü SH1106'nın iki sütunu kadar kaydırır. Yanlış tip seçilse de iki ekran da çalışır, fark sadece
   2 pikseldir.
+- **QO OFF / QO-100.** QO-100 ayar modu, aşağıya bakın.
+- **RX, TX** (yalnızca QO-100'de). kHz cinsinden alma ve gönderme ofsetleri. K1 ve K2 imleci 100 kHz ile 10 Hz haneleri arasında
+  gezdirir.
 
-En alt satırda, son yayının başında okunan çip sıcaklığı görünür.
+Üst satırda ayrıca son yayının başında okunan çip sıcaklığı görünür (bir alan düzenlenirken **K3:OK**).
+
+### QO-100 ayar modu
+
+Uydudan dönen kendi sinyalinizi duymak için downlink'in (10489.5–10490 MHz) karta 2.4 GHz'de ulaşması gerekir; örneğin yerel
+osilatörü 8089.5 MHz'e değiştirilmiş bir LNB ile. **QO-100** seçiliyken:
+
+- Ekrandaki frekans downlink'tir: ayarlı frekans artı 8089.5 MHz (2400.277 MHz için `10489.777.00`).
+- Kart, ayarlı frekans artı **TX** ofsetinde gönderir, ayarlı frekans artı **RX** ofsetinde alır. RX ofseti LNB osilatörünün
+  hatasını, TX ofseti kartın kristal hatasını karşılar.
+- PTT basılı tutulduğunda 200 ms düz taşıyıcı gönderir (her modda), sonra 800 ms dinler ve tekrarlar. Her gönderimin dönüşü,
+  başlangıcından yaklaşık 250 ms sonra, dinleme süresinin içinde gelir. PTT bırakılınca kart her zamanki gibi alır.
+
+Süreler `firmware/src/main.c` içindeki `QO_SEND_TICKS` ve `QO_LISTEN_TICKS`'tir.
 
 ## Derleme ve yükleme
 
@@ -163,6 +180,16 @@ dönülür.
 - AM derinliği, FM sapması ve SSB pilot taşıyıcısı
 - termal model (`THERMAL`, `TH_*`).
 
+Alıcıyı ekran ya da ses yükselteci olmadan denetlemek için bir hata ayıklama imajı derlenebilir. Bu imaj alım sırasında
+istasyonun çevresindeki IQ'yu, demodüle edilmiş sesi ve giriş seviyesini kartın doğal USB portundan gönderir.
+`tools/rx_debug.py` bunları okur:
+
+```sh
+make BUILD=build-debug DEFS="-DRX_DEBUG=1"   # isteğe bağlı: -DRADIO_GAIN=N, alma kazancı seçicisi (varsayılan 24)
+esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x10000 build-debug/rtx-sa.bin
+python3 tools/rx_debug.py /dev/ttyACM1 4 spektrum.png ses.wav   # UART değil, doğal USB portu
+```
+
 ## Ölçümler
 
 ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses modlarında mikrofon yerine 1 kHz test tonu kullanıldı.
@@ -176,12 +203,13 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 | FM | ±1, 2, 3, 4 kHz'de Bessel çizgileri ve sönmüş taşıyıcı: modülasyon indeksi 2.4, yani 2.4 kHz sapma |
 | Zamanlama | USB yayını sırasında ekran sürekli yenilenirken en uzun tur 25 µs'nin 21.3 µs'si; hiç taşma yok |
 | Ayarlar | flash'a yazıldı ve geri okundu; reset sonrası frekans ve WPM geri geldi |
+| QO-100 ayarı | PTT basılıyken: 201 ms taşıyıcı, ardından 867 ms boşluk (alıcıya geçiş 21 ms, 800 ms dinleme, vericiye dönüş yaklaşık 41 ms), periyot 1.07 s; alıcı taşıyıcı başladıktan 226 ms sonra çalışıyor, uydunun dönüşünden (yaklaşık 250 ms) önce. PlutoSDR ve `tools/rx_debug.py` ile, uydu olmadan ölçüldü |
+| Alıcı | USB, 0 dB kazançla PlutoSDR tonu, `tools/rx_debug.py` ile okundu: 31.25 ksps IQ'da gürültünün 47–52 dB üstünde, seste spektrumun ortancasının 80 dB üstünde 1.1 kHz ton; örnek kaybı yok; ton PlutoSDR'ın ayarının 4.5 kHz üstünde göründü |
 
 ### Bilinen sınırlamalar
 
-- **Alıcı doğrulanmadı.** Alma zinciri veri kaybı ve ses kesintisi olmadan çalışıyor, ama bu kartta ne bu alıcı ne de
-  esp32-sdr-trx'in alıcısı 2400 MHz'deki PlutoSDR test tonunu tam güçte bile duydu. Nedeni (kart, anten ya da ortak bir radyo
-  ayarı) henüz bilinmiyor.
+- **Alıcı.** Havada yalnızca USB denendi. Çipin tam 2400.000 ve 2440.000 MHz'de güçlü bir spur'ü var (esp32-sdr-trx'in alıcı
+  kılavuzu): oradaki test tonu duyulmadı, birkaç yüz kHz yukarıdaki aynı ton duyuldu.
 - **Kristal hatası.** Kartın frekansı 40 MHz kristali kadar doğrudur. Bu kart 2400 MHz'de 55 kHz aşağıdaydı (Pluto'nun kendi
   referans hatası dahil); `XTAL_PPB` ile düzeltilir.
 - **Termal kayma.** Model sayıları esp32-sdr-trx'in 1 numaralı kartına aittir, her kart için geçerli değildir. Başka bir kartta CW'nin
@@ -204,6 +232,7 @@ firmware/
   src/settings.c    flash'taki ayar kaydı (ROM SPI flash rutinleri)
   src/radio.c ...   radyonun başlatılması, alıcı ve vericinin giriş noktaları (esp32-sdr-trx'ten)
   flash/            ESP-IDF bootloader ve bölüm tablosu
+  tools/rx_debug.py alıcının hata ayıklama akışını okur (RX_DEBUG=1)
 docs/images/        çizimler (üretilmiş SVG)
 ```
 

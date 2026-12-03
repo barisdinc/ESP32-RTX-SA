@@ -15,7 +15,7 @@
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
 
-enum field { F_MODE, F_FREQ, F_PWR, F_WPM, F_CQ, F_OLED, F_N };
+enum field { F_MODE, F_QO, F_FREQ, F_PWR, F_WPM, F_CQ, F_OLED, F_RXOFF, F_TXOFF, F_N };
 enum event { E_NONE, E_NEXT, E_PREV, E_OK, E_CANCEL };
 enum button_index { B_K1, B_K2, B_K3, B_SW, B_N };
 
@@ -23,6 +23,9 @@ static const char *const mode_names[MODE_COUNT] = {"CW", "USB", "LSB", "AM", "FM
 static const uint32_t digit_hz[] = {10000000, 1000000, 100000, 10000, 1000, 100, 10}; /* the frequency cursor positions */
 static const uint8_t digit_char[] = {2, 3, 5, 6, 7, 9, 10};                           /* ... and their characters in "2400.277.00" */
 #define DIGITS (sizeof(digit_hz) / sizeof(digit_hz[0]))
+static const uint32_t off_hz[] = {100000, 10000, 1000, 100, 10}; /* the offset cursor positions ... */
+static const uint8_t off_char[] = {3, 4, 5, 7, 8};               /* ... and their characters in "RX+123.45" (kHz) */
+#define OFF_DIGITS (sizeof(off_hz) / sizeof(off_hz[0]))
 
 struct button {
     uint8_t gpio;
@@ -30,9 +33,11 @@ struct button {
     uint32_t count, held;
 };
 
+#define PARTS 7u /* the screen is drawn in this many parts, one a tick */
+
 static struct {
     bool edit, dirty;
-    uint8_t sel, cur;
+    uint8_t sel, cur, ocur; /* field, frequency cursor, offset cursor */
     struct settings ed; /* the values being edited */
     uint32_t old_hz;    /* the frequency before the edit, for a cancel */
     unsigned enc_state;
@@ -41,9 +46,8 @@ static struct {
     enum panel_state state;
     int temperature_c;
     struct button b[B_N];
-} ui = {.sel = F_FREQ, .cur = 5, .part = 5};
+} ui = {.sel = F_FREQ, .cur = 5, .ocur = 2, .part = PARTS};
 
-#define PARTS 5u
 
 /* ---- input --------------------------------------------------------------------------------------------------------- */
 
@@ -101,6 +105,16 @@ static enum event buttons(uint32_t in)
 
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+static bool offset_field(unsigned f) { return f == F_RXOFF || f == F_TXOFF; }
+
+/* The next field in direction d that is shown: the offsets only in QO-100 mode. */
+static void select_next(int d)
+{
+    do
+        ui.sel = (uint8_t)(((int)ui.sel + d % F_N + F_N) % F_N);
+    while (offset_field(ui.sel) && !settings.qo100);
+}
+
 static unsigned edit_value(int d)
 {
     struct settings *e = &ui.ed;
@@ -123,6 +137,15 @@ static unsigned edit_value(int d)
     case F_OLED:
         e->sh1106 ^= d & 1;
         return 0;
+    case F_QO:
+        e->qo100 ^= d & 1;
+        return 0;
+    case F_RXOFF:
+    case F_TXOFF: {
+        int32_t *o = ui.sel == F_RXOFF ? &e->rx_off_hz : &e->tx_off_hz;
+        *o = clamp(*o + d * (int)off_hz[ui.ocur], -OFFSET_MAX_HZ, OFFSET_MAX_HZ);
+        return 0;
+    }
     }
     return 0;
 }
@@ -156,15 +179,19 @@ static unsigned dispatch(enum event e)
         return PANEL_SAVE | PANEL_TUNE;
     case E_NEXT:
         if (!ui.edit)
-            ui.sel = (uint8_t)((ui.sel + 1) % F_N);
+            select_next(1);
         else if (ui.sel == F_FREQ && ui.cur + 1u < DIGITS)
             ui.cur++;
+        else if (offset_field(ui.sel) && ui.ocur + 1u < OFF_DIGITS)
+            ui.ocur++;
         return 0;
     case E_PREV:
         if (!ui.edit)
-            ui.sel = (uint8_t)((ui.sel + F_N - 1) % F_N);
+            select_next(-1);
         else if (ui.sel == F_FREQ)
             ui.cur = ui.cur ? ui.cur - 1 : 0;
+        else if (offset_field(ui.sel))
+            ui.ocur = ui.ocur ? ui.ocur - 1 : 0;
         else
             return cancel();
         return 0;
@@ -216,15 +243,35 @@ static void field(unsigned page, unsigned x, const char *s, enum field f)
         oled_line(page, x, x1 - 1, 0x80);
 }
 
+/* An offset as "RX+123.45" (kHz) on the last line: underlined while selected, the digit under the cursor inverted while edited. */
+static void offset(unsigned x, const char *name, int32_t hz, enum field f)
+{
+    char s[12], *e = put_text(s, name);
+    uint32_t a = (uint32_t)(hz < 0 ? -hz : hz) / 10;
+    *e++ = hz < 0 ? '-' : '+';
+    e = put_digits(e, a / 100, 3);
+    *e++ = '.';
+    put_digits(e, a % 100, 2);
+    oled_text(7, x, s);
+    if (ui.sel != f)
+        return;
+    oled_line(7, x, x + text_width(s) - 1, 0x80);
+    if (ui.edit) {
+        unsigned d = x + 6 * off_char[ui.ocur];
+        oled_invert(7, d - 1, d + 5);
+    }
+}
+
 /*
- *   USB                 RX      mode; TX or CQ inverted while sending
- *   ----------------------------
+ *   USB QO OFF  43C     RX      mode, QO-100 tuning, chip temperature at the start of the last transmission (K3:OK while
+ *   ----------------------------   editing); TX or CQ inverted while sending
  *   2400.277.00                 frequency, twice the size; the digit under the cursor inverted while edited
  *
  *   PWR -3dB         WPM 15
  *   SEND CQ          SH1106     the display type
- *   43C                         chip temperature at the start of the last transmission
+ *   RX+000.00     TX+000.00     QO-100 only: receive and transmit offsets in kHz
  *
+ * In QO-100 mode the frequency shown is the downlink, 10489.777.00 for a dial of 2400.277.00.
  * One part a tick, so that no tick runs over.
  */
 static void draw(unsigned part)
@@ -236,21 +283,20 @@ static void draw(unsigned part)
         oled_clear(0);
         oled_clear(1);
         field(0, 0, mode_names[v->mode], F_MODE);
-        oled_text(0, 104, ui.state == PANEL_TX ? " TX " : ui.state == PANEL_CQ ? " CQ " : " RX ");
-        if (ui.state != PANEL_RX)
-            oled_invert(0, 103, 128);
-        oled_line(1, 0, 128, 0x08);
+        field(0, 24, v->qo100 ? "QO-100" : "QO OFF", F_QO);
         break;
     case 1: {
         oled_clear(2);
         oled_clear(3);
         oled_clear(4);
-        e = put_digits(s, v->dial_hz / 1000000, 4);
+        uint64_t hz = v->dial_hz + (v->qo100 ? QO100_DOWNLINK_HZ : 0);
+        unsigned wide = hz >= 10000000000ull; /* five MHz digits: one character more, from the left edge */
+        e = put_digits(s, (uint32_t)(hz / 1000000), 4 + wide);
         *e++ = '.';
-        e = put_digits(e, v->dial_hz / 1000 % 1000, 3);
+        e = put_digits(e, (uint32_t)(hz / 1000 % 1000), 3);
         *e++ = '.';
-        put_digits(e, v->dial_hz % 1000 / 10, 2);
-        unsigned at[12], x = 7;
+        put_digits(e, (uint32_t)(hz % 1000 / 10), 2);
+        unsigned at[13], x = wide ? 0 : 7;
         for (unsigned n = 0; s[n]; n++) {
             char c[2] = {s[n], 0};
             at[n] = x;
@@ -259,7 +305,7 @@ static void draw(unsigned part)
         if (ui.sel == F_FREQ) {
             oled_line(4, at[0], x - 2, 0x02);
             if (ui.edit) {
-                unsigned d = at[digit_char[ui.cur]];
+                unsigned d = at[digit_char[ui.cur] + wide];
                 oled_invert(2, d - 1, d + 11);
                 oled_invert(3, d - 1, d + 11);
             }
@@ -287,13 +333,25 @@ static void draw(unsigned part)
         break;
     case 4:
         oled_clear(7);
-        if (ui.temperature_c > -100) {
+        if (v->qo100)
+            offset(0, "RX", v->rx_off_hz, F_RXOFF);
+        break;
+    case 5:
+        if (v->qo100)
+            offset(72, "TX", v->tx_off_hz, F_TXOFF);
+        break;
+    case 6:
+        if (ui.edit) {
+            oled_text(0, 68, "K3:OK");
+        } else if (ui.temperature_c > -100) {
             e = put_digits(s, (uint32_t)clamp(ui.temperature_c, 0, 99), 2);
             put_text(e, "C");
-            oled_text(7, 0, s);
+            oled_text(0, 72, s);
         }
-        if (ui.edit)
-            oled_text(7, 74, "K3:SAVE");
+        oled_text(0, 104, ui.state == PANEL_TX ? " TX " : ui.state == PANEL_CQ ? " CQ " : " RX ");
+        if (ui.state != PANEL_RX)
+            oled_invert(0, 103, 128);
+        oled_line(1, 0, 128, 0x08);
         break;
     }
 }
@@ -324,7 +382,7 @@ unsigned panel_tick(uint32_t in, enum panel_state state, int temperature_c)
             if (ui.edit)
                 r |= edit_value(d);
             else
-                ui.sel = (uint8_t)(((int)ui.sel + d % F_N + F_N) % F_N);
+                select_next(d);
         }
         r |= dispatch(e);
         ui.dirty = true;
