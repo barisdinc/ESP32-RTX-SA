@@ -20,6 +20,19 @@ panelden ayarlanır; ayarlar reset sonrasında da korunur.
 >
 > Hangi dosyanın nereden geldiği [NOTICE](NOTICE) dosyasında yazılı.
 
+## yATOLYE QO-100 çalışmalarının bir parçası
+
+ESP32-RTX-SA, **yATOLYE** grubunun uzun zamandır yürüttüğü QO-100 (Es'hail-2) çalışmalarına bir ektir. Uyduya kolay erişim için
+geliştirilen projelerin yenisidir:
+
+- [QO-100_UpConverter](https://github.com/barisdinc/QO-100_UpConverter): HF / VHF telsizler için up-converter
+- [N3B](https://github.com/barisdinc/N3B_SDR_Transceiver_HW) ([firmware](https://github.com/barisdinc/N3B_SDR_Transceiver_FW)): QO-100 için açık kaynak SDR telsiz
+- [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA): ESP32-C3 üzerinde bağımsız DVB-S2 (DATV) verici
+
+Yaklaşım aynıdır: ucuz, kolay bulunan ve PC'siz kendi başına çalışan bir kart. Varsayılan frekans olan 2400.277 MHz, QO-100 dar bant
+transponderinin uplink aralığındadır (2400.050–2400.300 MHz). Uyduya ulaşmak için kartın mikrowatt seviyesindeki çıkışının yine de bir
+amplifikatör ve çanak antenle güçlendirilmesi gerekir (aşağıdaki notlara bakın).
+
 > [!IMPORTANT]
 > **Yayın yapmak için amatör telsiz lisansı gerekir.** Lisans frekansı, modu ve çağrı işaretinizi kapsamalıdır. Yayına çıkmadan önce
 > `firmware/src/main.c` içindeki `CW_MESSAGE`'ı kendi çağrı işaretinizle değiştirin; `TANET-777` bu depodaki örnektir.

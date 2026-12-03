@@ -20,6 +20,19 @@ survive a reset.
 >
 > See [NOTICE](NOTICE) for which file comes from where.
 
+## Part of the yATOLYE QO-100 work
+
+ESP32-RTX-SA adds to the long-running QO-100 (Es'hail-2) work of the **yATOLYE** group. It is a new one in a series of projects
+that make the satellite easy to reach:
+
+- [QO-100_UpConverter](https://github.com/barisdinc/QO-100_UpConverter): an up-converter for HF / VHF transceivers
+- [N3B](https://github.com/barisdinc/N3B_SDR_Transceiver_HW) ([firmware](https://github.com/barisdinc/N3B_SDR_Transceiver_FW)): an open-source SDR transceiver for QO-100
+- [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA): a stand-alone DVB-S2 (DATV) transmitter on an ESP32-C3
+
+It uses the same approach: a cheap, common board that works on its own, without a PC. The default frequency, 2400.277 MHz, lies in
+the uplink of the QO-100 narrowband transponder (2400.050–2400.300 MHz). To reach the satellite, the microwatts of the board still
+need an amplifier and a dish (see the notes below).
+
 > [!IMPORTANT]
 > **Transmitting needs an amateur radio licence** that covers the frequency, the mode and your call sign. Change `CW_MESSAGE` in
 > `firmware/src/main.c` to your own call before you transmit. `TANET-777` is only the example in this repository.
