@@ -14,7 +14,7 @@ struct settings {
     uint8_t sh1106;   /* display: 1 SH1106 (1.3 inch modules), 0 SSD1306 (0.96 inch) */
 };
 
-#define DIAL_MIN_HZ 2400000000u
+#define DIAL_MIN_HZ 2320000000u /* the 13 cm band as far as the transmitter reaches (TX_MIN_HZ); the band itself starts at 2300 MHz */
 #define DIAL_MAX_HZ 2450000000u
 #define ATTEN_MAX_DB 17
 #define WPM_MIN 5

@@ -3,7 +3,7 @@
 [English](README.md) | **Türkçe**
 
 Bir ESP32-S3 geliştirme kartı, küçük bir OLED ekran, bir döner enkoder, birkaç buton ve bir mikrofonla 13 cm bandı
-(2400–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve her resetten sonra CW ile CQ çağrısı
+(2320–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve her resetten sonra CW ile CQ çağrısı
 yapar. PTT basılı tutulduğunda **USB, LSB, AM veya FM** ses gönderir ya da **CW** anahtarlar. Frekans, mod, güç ve CW hızı ön
 panelden ayarlanır; ayarlar reset sonrasında da korunur. PTT bırakıldığında aynı imaj seçili modda alır ve sesi GPIO 18'den PWM olarak verir
 (USB modunda havada denendi, bkz. Ölçümler).
@@ -57,7 +57,7 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 
 | | |
 |---|---|
-| Bant | 2400.000–2450.000 MHz, 10 Hz adım |
+| Bant | 2320.000–2450.000 MHz, 10 Hz adım: 13 cm bandının (2300–2450 MHz) vericinin ulaşabildiği kısmı |
 | Modlar | CW (açılışta CQ çağrısı, ayrıca PTT ile düz anahtar), USB, LSB, AM, FM (dar, ±2.5 kHz) |
 | Güç | 0 ile −17 dB arası, 1 dB adım (çipin 18 dB'lik kazanç kontrol aralığı) |
 | CW | 5–40 WPM, 5 ms yükselme/düşme; mesaj derleme sırasında belirlenir |
