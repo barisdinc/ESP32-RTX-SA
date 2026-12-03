@@ -14,6 +14,13 @@
 #define RX_MIN_OFFSET_HZ 10000   /* tuned with the oscillator alone while the dial stays this far above the LO .. */
 #define RX_MAX_OFFSET_HZ 100000  /* .. and below this */
 
+#ifndef RX_DEBUG
+#define RX_DEBUG 0 /* 1: rx.c sends its debug stream over USB (tools/rx_debug.py) */
+#endif
+#if RX_DEBUG
+extern uint32_t rx_debug_mark; /* cpu_cycles() when the last transmission ended: the status reports the time to the next run */
+#endif
+
 void rx_init(void); /* PWM output and filter taps, once */
 
 /* Sets the demodulator: the station's offset above the LO in Hz and its mode (settings.h MODE_*). False if the offset lies outside

@@ -45,7 +45,7 @@ while i + 64 <= len(buf):
         i += 64
     elif tag == b"RXST":
         seqs.append(struct.unpack_from("<I", buf, i + 4)[0])
-        status.append(struct.unpack_from("<IIiIIIIfII", buf, i + 4))
+        status.append(struct.unpack_from("<IIiIIIIfIII", buf, i + 4))
         i += 64
     else:
         i += 1
@@ -54,10 +54,10 @@ if seqs:
     gaps = int(np.sum(np.diff(np.array(seqs, dtype=np.int64)) != 1))
     print(f"sequence gaps (USB): {gaps}")
 for s in status[-4:]:
-    seq, dial, off, mode, lost, dropped, slips, power, n, alost = s
+    seq, dial, off, mode, lost, dropped, slips, power, n, alost, switch_us = s
     db = 10 * np.log10(power) if power > 0 else -999
     print(f"dial {dial/1e6:.6f} MHz, offset {off} Hz, {MODES[mode] if mode < 5 else mode}, input {db:.1f} dBFS ({n} samples), "
-          f"lost {lost}, audio lost {alost}, dropped {dropped}, slips {slips}")
+          f"lost {lost}, audio lost {alost}, dropped {dropped}, slips {slips}, TX end to RX start {switch_us / 1000:.1f} ms")
 if au:
     x = (np.concatenate(au).astype(np.float64) - PWM_MID) / PWM_SPAN
     m = 8192

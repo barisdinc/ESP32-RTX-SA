@@ -97,20 +97,19 @@ static struct {
  *   audio   'RXAU', sequence, then 28 uint16 PWM duties at 15.625 ksps (PWM_MID silence, PWM_MID +- PWM_SPAN full scale),
  *           read from the output queue itself
  *   status  'RXST', sequence, dial Hz, offset above the LO in Hz, mode, pairs lost, units dropped, slips,
- *           float mean I^2 + Q^2 of the 250 ksps input (full scale 1), samples in that mean, audio samples lost; every 0.25 s
+ *           float mean I^2 + Q^2 of the 250 ksps input (full scale 1), samples in that mean, audio samples lost, microseconds
+ *           from rx_debug_mark to the start of this run; every 0.25 s
  */
-#ifndef RX_DEBUG
-#define RX_DEBUG 0
-#endif
 #if RX_DEBUG
 #define DBG_PAIRS 7
 #define DBG_AUDIO 28
 #define DBG_SIZE 48u /* pairs, 1.5 ms: the work region has no room for more */
 #define DBG_STATUS_CYCLES (CPU_HZ / 4)
 static float dbg_iq[2 * DBG_SIZE];
+uint32_t rx_debug_mark;
 static struct {
     unsigned head, tail, n, audio_tail;
-    uint32_t seq, lost, audio_lost, status_last;
+    uint32_t seq, lost, audio_lost, status_last, switch_us;
     int32_t offset;
     float power;
 } dbg;
@@ -143,7 +142,8 @@ static inline void dbg_send(uint32_t now)
         __builtin_memcpy(&p[8], &mean, 4);
         p[9] = dbg.n;
         p[10] = dbg.audio_lost;
-        for (unsigned k = 11; k < 16; k++)
+        p[11] = dbg.switch_us;
+        for (unsigned k = 12; k < 16; k++)
             p[k] = 0;
         if (serial_try_write(p, sizeof p)) {
             dbg.seq++;
@@ -493,6 +493,9 @@ bool rx_tune(int32_t offset_hz, unsigned mode)
 unsigned rx_run(void (*tick)(void), uint32_t tick_hz)
 {
     uint32_t now = cpu_cycles();
+#if RX_DEBUG
+    dbg.switch_us = (now - rx_debug_mark) / (CPU_HZ / 1000000);
+#endif
     rx.tick = tick;
     rx.tick_cycles = CPU_HZ / tick_hz;
     rx.tick_next = now;

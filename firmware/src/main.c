@@ -590,6 +590,9 @@ void app_main(void)
                     break;
                 }
                 key(false);
+#if RX_DEBUG
+                rx_debug_mark = cpu_cycles();
+#endif
                 if (settings.qo100 && ptt.down)
                     listen_ticks = QO_LISTEN_TICKS;
                 state = IDLE;
