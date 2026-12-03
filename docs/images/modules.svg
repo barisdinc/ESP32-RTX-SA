@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="175" viewBox="0 0 460 175" font-family="Helvetica, Arial, sans-serif"><title>EC11 encoder, MAX9814 microphone module, push buttons</title>
+<rect x="10" y="10" width="110.0" height="150.0" rx="6.0" fill="#1a1a1a" stroke="#000"/>
+<rect x="30.0" y="28.0" width="70.0" height="70.0" rx="4.0" fill="#b8bcc0" stroke="#666"/>
+<circle cx="65.0" cy="63.0" r="30.0" fill="#2d2d2d" stroke="#777" stroke-width="2.0"/>
+<line x1="91.0" y1="63.0" x2="95.0" y2="63.0" stroke="#888" stroke-width="1.2"/>
+<line x1="90.11407148351577" y1="69.72929517266554" x2="93.97777478867205" y2="70.76457135307562" stroke="#888" stroke-width="1.2"/>
+<line x1="87.51666049839541" y1="76.0" x2="90.98076211353316" y2="78.0" stroke="#888" stroke-width="1.2"/>
+<line x1="83.38477631085024" y1="81.38477631085024" x2="86.21320343559643" y2="84.21320343559643" stroke="#888" stroke-width="1.2"/>
+<line x1="78.0" y1="85.5166604983954" x2="80.0" y2="88.98076211353316" stroke="#888" stroke-width="1.2"/>
+<line x1="71.72929517266554" y1="88.11407148351577" x2="72.76457135307562" y2="91.97777478867205" stroke="#888" stroke-width="1.2"/>
+<line x1="65.0" y1="89.0" x2="65.0" y2="93.0" stroke="#888" stroke-width="1.2"/>
+<line x1="58.27070482733446" y1="88.11407148351577" x2="57.23542864692438" y2="91.97777478867205" stroke="#888" stroke-width="1.2"/>
+<line x1="52.00000000000001" y1="85.51666049839541" x2="50.00000000000001" y2="88.98076211353316" stroke="#888" stroke-width="1.2"/>
+<line x1="46.615223689149765" y1="81.38477631085024" x2="43.78679656440357" y2="84.21320343559643" stroke="#888" stroke-width="1.2"/>
+<line x1="42.48333950160459" y1="76.0" x2="39.01923788646684" y2="78.0" stroke="#888" stroke-width="1.2"/>
+<line x1="39.88592851648423" y1="69.72929517266554" x2="36.02222521132795" y2="70.76457135307562" stroke="#888" stroke-width="1.2"/>
+<line x1="39.0" y1="63.0" x2="35.0" y2="63.00000000000001" stroke="#888" stroke-width="1.2"/>
+<line x1="39.88592851648423" y1="56.270704827334455" x2="36.02222521132795" y2="55.235428646924376" stroke="#888" stroke-width="1.2"/>
+<line x1="42.48333950160459" y1="50.00000000000001" x2="39.01923788646684" y2="48.00000000000001" stroke="#888" stroke-width="1.2"/>
+<line x1="46.61522368914976" y1="44.61522368914977" x2="43.78679656440356" y2="41.78679656440359" stroke="#888" stroke-width="1.2"/>
+<line x1="51.999999999999986" y1="40.483339501604604" x2="49.999999999999986" y2="37.01923788646685" stroke="#888" stroke-width="1.2"/>
+<line x1="58.27070482733446" y1="37.88592851648423" x2="57.23542864692438" y2="34.02222521132795" stroke="#888" stroke-width="1.2"/>
+<line x1="65.0" y1="37.0" x2="65.0" y2="33.0" stroke="#888" stroke-width="1.2"/>
+<line x1="71.72929517266553" y1="37.88592851648422" x2="72.76457135307561" y2="34.02222521132795" stroke="#888" stroke-width="1.2"/>
+<line x1="78.0" y1="40.4833395016046" x2="80.0" y2="37.01923788646684" stroke="#888" stroke-width="1.2"/>
+<line x1="83.38477631085023" y1="44.61522368914976" x2="86.21320343559643" y2="41.78679656440357" stroke="#888" stroke-width="1.2"/>
+<line x1="87.5166604983954" y1="49.999999999999986" x2="90.98076211353316" y2="47.999999999999986" stroke="#888" stroke-width="1.2"/>
+<line x1="90.11407148351577" y1="56.27070482733444" x2="93.97777478867204" y2="55.235428646924355" stroke="#888" stroke-width="1.2"/>
+<circle cx="65.0" cy="63.0" r="14.0" fill="#444"/><rect x="63.0" y="50.0" width="4.0" height="12.0" fill="#ddd"/>
+<rect x="21.0" y="136.0" width="8.0" height="20.0" fill="#d4af37"/>
+<text x="25.0" y="130.0" font-size="8.0" fill="#fff" text-anchor="middle">GND</text>
+<rect x="41.0" y="136.0" width="8.0" height="20.0" fill="#d4af37"/>
+<text x="45.0" y="130.0" font-size="8.0" fill="#fff" text-anchor="middle">+</text>
+<rect x="61.0" y="136.0" width="8.0" height="20.0" fill="#d4af37"/>
+<text x="65.0" y="130.0" font-size="8.0" fill="#fff" text-anchor="middle">SW</text>
+<rect x="81.0" y="136.0" width="8.0" height="20.0" fill="#d4af37"/>
+<text x="85.0" y="130.0" font-size="8.0" fill="#fff" text-anchor="middle">DT</text>
+<rect x="101.0" y="136.0" width="8.0" height="20.0" fill="#d4af37"/>
+<text x="105.0" y="130.0" font-size="8.0" fill="#fff" text-anchor="middle">CLK</text>
+<text x="65.0" y="114.0" font-size="9.0" fill="#ccc" text-anchor="middle">EC11 / KY-040</text>
+<rect x="140" y="10" width="90.0" height="150.0" rx="5.0" fill="#7b2d8b" stroke="#4a1655"/>
+<circle cx="185.0" cy="48.0" r="24.0" fill="#222" stroke="#999" stroke-width="2.0"/>
+<circle cx="171.0" cy="41.0" r="1.6" fill="#555"/>
+<circle cx="171.0" cy="48.0" r="1.6" fill="#555"/>
+<circle cx="171.0" cy="55.0" r="1.6" fill="#555"/>
+<circle cx="178.0" cy="34.0" r="1.6" fill="#555"/>
+<circle cx="178.0" cy="41.0" r="1.6" fill="#555"/>
+<circle cx="178.0" cy="48.0" r="1.6" fill="#555"/>
+<circle cx="178.0" cy="55.0" r="1.6" fill="#555"/>
+<circle cx="178.0" cy="62.0" r="1.6" fill="#555"/>
+<circle cx="185.0" cy="34.0" r="1.6" fill="#555"/>
+<circle cx="185.0" cy="41.0" r="1.6" fill="#555"/>
+<circle cx="185.0" cy="48.0" r="1.6" fill="#555"/>
+<circle cx="185.0" cy="55.0" r="1.6" fill="#555"/>
+<circle cx="185.0" cy="62.0" r="1.6" fill="#555"/>
+<circle cx="192.0" cy="34.0" r="1.6" fill="#555"/>
+<circle cx="192.0" cy="41.0" r="1.6" fill="#555"/>
+<circle cx="192.0" cy="48.0" r="1.6" fill="#555"/>
+<circle cx="192.0" cy="55.0" r="1.6" fill="#555"/>
+<circle cx="192.0" cy="62.0" r="1.6" fill="#555"/>
+<circle cx="199.0" cy="41.0" r="1.6" fill="#555"/>
+<circle cx="199.0" cy="48.0" r="1.6" fill="#555"/>
+<circle cx="199.0" cy="55.0" r="1.6" fill="#555"/>
+<rect x="170.0" y="82.0" width="30.0" height="20.0" fill="#111"/><text x="185.0" y="95.0" font-size="6.0" fill="#aaa" text-anchor="middle">MAX9814</text>
+<rect x="156.0" y="136.0" width="8.0" height="20.0" fill="#d4af37"/>
+<text x="160.0" y="130.0" font-size="8.0" fill="#fff" text-anchor="middle">GND</text>
+<rect x="181.0" y="136.0" width="8.0" height="20.0" fill="#d4af37"/>
+<text x="185.0" y="130.0" font-size="8.0" fill="#fff" text-anchor="middle">VDD</text>
+<rect x="206.0" y="136.0" width="8.0" height="20.0" fill="#d4af37"/>
+<text x="210.0" y="130.0" font-size="8.0" fill="#fff" text-anchor="middle">OUT</text>
+<text x="185.0" y="118.0" font-size="8.0" fill="#eee" text-anchor="middle">mic + AGC amp</text>
+<rect x="250" y="40" width="36.0" height="36.0" rx="3.0" fill="#333" stroke="#000"/><circle cx="268.0" cy="58.0" r="11.0" fill="#555" stroke="#888"/><text x="268.0" y="92.0" font-size="10.0" text-anchor="middle" fill="#333" font-weight="bold">K1</text>
+<rect x="300" y="40" width="36.0" height="36.0" rx="3.0" fill="#333" stroke="#000"/><circle cx="318.0" cy="58.0" r="11.0" fill="#555" stroke="#888"/><text x="318.0" y="92.0" font-size="10.0" text-anchor="middle" fill="#333" font-weight="bold">K2</text>
+<rect x="350" y="40" width="36.0" height="36.0" rx="3.0" fill="#333" stroke="#000"/><circle cx="368.0" cy="58.0" r="11.0" fill="#555" stroke="#888"/><text x="368.0" y="92.0" font-size="10.0" text-anchor="middle" fill="#333" font-weight="bold">K3</text>
+<rect x="400" y="40" width="36.0" height="36.0" rx="3.0" fill="#333" stroke="#000"/><circle cx="418.0" cy="58.0" r="11.0" fill="#555" stroke="#888"/><text x="418.0" y="92.0" font-size="10.0" text-anchor="middle" fill="#333" font-weight="bold">PTT</text>
+</svg>

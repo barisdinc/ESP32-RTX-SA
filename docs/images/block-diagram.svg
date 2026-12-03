@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="560" viewBox="0 0 1100 560" font-family="Helvetica, Arial, sans-serif"><title>ESP32-RTX-SA block diagram</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+<rect width="1100" height="560" fill="#fff"/>
+<text x="550" y="34" font-size="22" text-anchor="middle" font-weight="bold" fill="#222">ESP32-RTX-SA block diagram</text>
+<rect x="200" y="60" width="760" height="330" rx="14" fill="#f1f3f5" stroke="#adb5bd" stroke-dasharray="6 4"/>
+<text x="215" y="80" font-size="12" fill="#868e96">ESP32-S3, one 40 kHz loop on core 0 (25 us per carrier update)</text>
+<rect x="20" y="110" width="150" height="80" rx="8" fill="#fff4e6" stroke="#e8590c" stroke-width="2"/>
+<text x="95.0" y="132" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">Microphone</text>
+<text x="95.0" y="152" font-size="11.5" text-anchor="middle" fill="#333">MAX9814 / MAX4466</text>
+<text x="95.0" y="168" font-size="11.5" text-anchor="middle" fill="#333">module</text>
+<rect x="230" y="100" width="170" height="110" rx="8" fill="#fff" stroke="#868e96" stroke-width="2"/>
+<text x="315.0" y="122" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">SAR ADC1 8 kHz</text>
+<text x="315.0" y="142" font-size="11.5" text-anchor="middle" fill="#333">DC block</text>
+<text x="315.0" y="158" font-size="11.5" text-anchor="middle" fill="#333">300 - 2700 Hz</text>
+<text x="315.0" y="174" font-size="11.5" text-anchor="middle" fill="#333">AGC (max 26 dB)</text>
+<rect x="430" y="100" width="200" height="110" rx="8" fill="#e7f5ff" stroke="#1c7ed6" stroke-width="2"/>
+<text x="530.0" y="122" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">Modulator</text>
+<text x="530.0" y="142" font-size="11.5" text-anchor="middle" fill="#333">USB / LSB: Hilbert, 31 taps</text>
+<text x="530.0" y="158" font-size="11.5" text-anchor="middle" fill="#333">AM: envelope</text>
+<text x="530.0" y="174" font-size="11.5" text-anchor="middle" fill="#333">FM: frequency, 2.5 kHz</text>
+<text x="530.0" y="190" font-size="11.5" text-anchor="middle" fill="#333">CW: keyed carrier, 5 ms ramps</text>
+<rect x="660" y="100" width="270" height="110" rx="8" fill="#e7f5ff" stroke="#1c7ed6" stroke-width="2"/>
+<text x="795.0" y="122" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">Polar steering, 40 kHz</text>
+<text x="795.0" y="142" font-size="11.5" text-anchor="middle" fill="#333">frequency: low byte of the PLL word</text>
+<text x="795.0" y="158" font-size="11.5" text-anchor="middle" fill="#333">(1/16 step + error feedback)</text>
+<text x="795.0" y="174" font-size="11.5" text-anchor="middle" fill="#333">level: TX gain code 64..127 (18 dB)</text>
+<rect x="660" y="250" width="270" height="110" rx="8" fill="#ebfbee" stroke="#2b8a3e" stroke-width="2"/>
+<text x="795.0" y="272" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">RF: Wi-Fi PHY test tone</text>
+<text x="795.0" y="292" font-size="11.5" text-anchor="middle" fill="#333">PLL 2400 - 2450 MHz</text>
+<text x="795.0" y="308" font-size="11.5" text-anchor="middle" fill="#333">thermal drift correction</text>
+<text x="795.0" y="324" font-size="11.5" text-anchor="middle" fill="#333">(on-chip temperature sensor)</text>
+<rect x="980" y="265" width="100" height="80" rx="8" fill="#ebfbee" stroke="#2b8a3e" stroke-width="2"/>
+<text x="1030.0" y="287" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">Antenna</text>
+<text x="1030.0" y="307" font-size="11.5" text-anchor="middle" fill="#333">module PCB</text>
+<text x="1030.0" y="323" font-size="11.5" text-anchor="middle" fill="#333">antenna</text>
+<rect x="230" y="250" width="190" height="110" rx="8" fill="#f3f0ff" stroke="#7048e8" stroke-width="2"/>
+<text x="325.0" y="272" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">Front panel</text>
+<text x="325.0" y="292" font-size="11.5" text-anchor="middle" fill="#333">EC11 encoder + push</text>
+<text x="325.0" y="308" font-size="11.5" text-anchor="middle" fill="#333">K1 K2 K3</text>
+<text x="325.0" y="324" font-size="11.5" text-anchor="middle" fill="#333">PTT</text>
+<rect x="440" y="250" width="190" height="110" rx="8" fill="#fff" stroke="#868e96" stroke-width="2"/>
+<text x="535.0" y="272" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">Control</text>
+<text x="535.0" y="292" font-size="11.5" text-anchor="middle" fill="#333">mode, frequency, power,</text>
+<text x="535.0" y="308" font-size="11.5" text-anchor="middle" fill="#333">WPM, CQ call at boot</text>
+<text x="535.0" y="324" font-size="11.5" text-anchor="middle" fill="#333">settings in flash 0x9000</text>
+<rect x="230" y="420" width="190" height="90" rx="8" fill="#f3f0ff" stroke="#7048e8" stroke-width="2"/>
+<text x="325.0" y="442" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">OLED 128x64</text>
+<text x="325.0" y="462" font-size="11.5" text-anchor="middle" fill="#333">SSD1306 or SH1106</text>
+<text x="325.0" y="478" font-size="11.5" text-anchor="middle" fill="#333">bit-banged I2C, 50 kbit/s</text>
+<line x1="170" y1="150" x2="230" y2="155" stroke="#333" stroke-width="2" marker-end="url(#a)"/><text x="200.0" y="146.5" font-size="11" text-anchor="middle" fill="#555">analog</text>
+<line x1="400" y1="155" x2="430" y2="155" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+<line x1="630" y1="155" x2="660" y2="155" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+<line x1="795" y1="210" x2="795" y2="250" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+<line x1="930" y1="305" x2="980" y2="305" stroke="#333" stroke-width="2" marker-end="url(#a)"/><text x="955.0" y="299.0" font-size="11" text-anchor="middle" fill="#555">uW</text>
+<line x1="420" y1="305" x2="440" y2="305" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+<line x1="630" y1="305" x2="660" y2="305" stroke="#333" stroke-width="2" marker-end="url(#a)"/><text x="645.0" y="299.0" font-size="11" text-anchor="middle" fill="#555">tune</text>
+<line x1="325" y1="360" x2="325" y2="420" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+<line x1="535" y1="250" x2="535" y2="210" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+<text x="545" y="234" font-size="11" fill="#555">mode</text>
+<text x="550" y="545" font-size="12" text-anchor="middle" fill="#666">Polar modulation of the PHY test tone and the radio bring-up: esp32-sdr-trx by jochenhammes, built on eSpDR by h0m3us3r.</text>
+</svg>

@@ -1,0 +1,198 @@
+# ESP32-RTX-SA: Stand-Alone 13 cm All-Mode Transceiver
+
+**English** | [Türkçe](README.tr.md)
+
+An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a microphone make a transmitter for the 13 cm band
+(2400–2450 MHz). It works without a PC: it boots from the flash and sends a CQ call in CW at every reset. Hold PTT to transmit
+**USB, LSB, AM or FM** voice, or to key **CW**. The front panel sets the frequency, mode, power and CW speed, and the settings
+survive a reset.
+
+> **This project is built on the research of Jochen Hammes ([@jochenhammes](https://github.com/jochenhammes)).**
+> He found and measured how to turn the ESP32-S3's own Wi-Fi radio into a transmitter in
+> **[esp32-sdr-trx](https://github.com/jochenhammes/esp32-sdr-trx)**. The method steers the chip's PHY test tone in frequency and
+> level 40 000 times a second (polar modulation). He also measured the gain curve, wrote the SSB modulator and the thermal drift
+> model, and published all of it under the 0BSD licence. esp32-sdr-trx itself builds on
+> **[eSpDR](https://github.com/h0m3us3r/eSpDR) by h0m3us3r**, who worked out the radio bring-up and the LO tuning.
+> ESP32-RTX-SA packages that work as a stand-alone radio. Its own additions are:
+> - the front panel, display and settings storage
+> - the boot CQ call and PTT
+> - the LSB, AM and FM modes and the CW key.
+>
+> See [NOTICE](NOTICE) for which file comes from where.
+
+> [!IMPORTANT]
+> **Transmitting needs an amateur radio licence** that covers the frequency, the mode and your call sign. Change `CW_MESSAGE` in
+> `firmware/src/main.c` to your own call before you transmit. `TANET-777` is only the example in this repository.
+>
+> **Despite the "transceiver" in its name, this firmware only transmits.** The ESP32-S3's receiver is part of esp32-sdr-trx, where a
+> PC does the demodulation. It is not part of this stand-alone image.
+>
+> **The output is weak:** some microwatts from the module's PCB antenna, according to esp32-sdr-trx's measurements. Treat it as a
+> beacon or a test source for short distances, or follow it with a filtered amplifier.
+
+<p align="center">
+  <img src="docs/images/esp32-s3-devkitc.svg" alt="ESP32-S3-DevKitC-1 with the used pins" height="420">
+  &nbsp;&nbsp;
+  <img src="docs/images/oled-module.svg" alt="SH1106 / SSD1306 OLED module showing the ESP32-RTX-SA screen" height="260">
+</p>
+<p align="center"><img src="docs/images/modules.svg" alt="EC11 encoder, MAX9814 microphone module, K1 K2 K3 and PTT buttons"></p>
+<p align="center"><sub>Drawings, not photos: ESP32-S3-DevKitC-1, 1.3" SH1106 / 0.96" SSD1306 OLED module, EC11 encoder,
+MAX9814 microphone module, buttons.</sub></p>
+
+## Features
+
+| | |
+|---|---|
+| Band | 2400.000–2450.000 MHz, 10 Hz steps |
+| Modes | CW (boot CQ call, and PTT as a straight key), USB, LSB, AM, FM (narrow, ±2.5 kHz) |
+| Power | 0 to −17 dB in 1 dB steps (the chip's 18 dB gain control range) |
+| CW | 5–40 WPM, 5 ms rise and fall; the message is set at build time |
+| Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, selectable on the panel; found at I2C address 0x3C or 0x3D |
+| Controls | EC11 encoder with push button, K1 K2 K3, PTT; operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
+| Settings | frequency, mode, power, WPM and display type are kept in the flash |
+| Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
+| Host | none. The image boots from the flash; USB is needed only to write the image |
+
+## Block diagram
+
+![Block diagram](docs/images/block-diagram.svg)
+
+The firmware runs bare-metal on core 0 as one loop that runs every 25 µs (40 kHz). Each pass:
+- reads the encoder and buttons and advances the display by a few I2C bits;
+- every fifth pass (8 kHz) takes a microphone sample through the band-pass filter (300–2700 Hz) and the AGC;
+- computes the next carrier update: a gain code, plus a frequency offset that goes into the low byte of the RF PLL's
+  sigma-delta word.
+
+In SSB this polar modulation uses the analytic signal of a 31-tap Hilbert transformer. AM changes only the level, FM only the
+frequency, and CW switches the carrier with ramps. Each pass takes at most 21 µs of its 25 µs budget, display included, as measured
+with an instrumented build.
+
+## Parts
+
+| Part | Notes |
+|---|---|
+| ESP32-S3 dev board | ESP32-S3-DevKitC-1 or a compatible board with a WROOM-1 module (PCB antenna) or WROOM-1U (u.FL) |
+| OLED 128×64, I2C | 1.3" **SH1106** or 0.96" **SSD1306**, 4 pins (GND VCC SCL SDA); the modules have their own pull-ups |
+| Rotary encoder | EC11 or a KY-040 module (CLK DT SW); 4 transitions per detent (`ENC_TRANSITIONS` in `panel.c` for others) |
+| 4 push buttons | K1, K2, K3, PTT, each to GND |
+| Microphone module | **MAX9814** (with AGC) or MAX4466 at 3.3 V; a bare electret is far too weak for the ADC |
+
+## Wiring
+
+![Wiring](docs/images/wiring.svg)
+
+| ESP32-S3 GPIO | Connects to | |
+|---|---|---|
+| 3V3 / GND | VCC / GND of the OLED, encoder and microphone | the other side of every button goes to GND |
+| **8** | OLED **SDA** | bit-banged I2C |
+| **9** | OLED **SCL** | |
+| **5** | encoder **CLK** (A) | swap 5 and 6 if it turns the wrong way |
+| **6** | encoder **DT** (B) | |
+| **7** | encoder **SW** (push) | = K3 |
+| **15** | **K1** | next field / cursor right |
+| **16** | **K2** | previous field / cursor left; hold: cancel |
+| **17** | **K3** | edit / confirm (saves) |
+| **4** | **PTT** | transmit while held |
+| **1** | microphone **OUT** | ADC1 channel 0, 0 to 3.1 V |
+
+All inputs use the internal pull-ups and are active low. GPIO 0, 3, 45 and 46 (strapping pins), 19 and 20 (USB) and 26–37
+(flash, PSRAM) are not used. Pins are `#define`s in `firmware/src/panel.h` and `main.c`.
+
+## Operation
+
+![Screens](docs/images/screens.svg)
+
+At power-up the radio sends `CQ CQ CQ DE TANET-777 TANET-777 KN` at the saved speed (top right shows **CQ**). After that it is on
+standby (**STBY**). PTT interrupts the call.
+
+| | Browse (a field is underlined) | Edit (the field is inverted) |
+|---|---|---|
+| Encoder | select the next / previous field | change the value |
+| K1 | next field | frequency: cursor one digit right (smaller step) |
+| K2 | previous field | frequency: cursor one digit left; other fields: cancel |
+| K2 held 0.8 s | – | cancel, back to the old value |
+| K3 or encoder push | edit the field; on **SEND CQ**: send the CW call | confirm; the settings are written to the flash |
+
+- **Frequency.** Its cursor moves over the 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz and 10 Hz digits. The radio follows the
+  encoder while you turn it, and a cancel returns to the old frequency.
+- **Mode.** CW → USB → LSB → AM → FM. In CW, PTT keys a plain carrier (a straight key).
+- **PWR.** 0 to −17 dB.
+- **WPM.** 5–40.
+- **SEND CQ.** Sends the CW message again.
+- **SH1106 / SSD1306.** Shifts the picture by the SH1106's two columns. Both types work either way, only 2 pixels apart.
+
+The bottom line shows the chip temperature that was read at the start of the last transmission.
+
+## Build and flash
+
+Requires [ESP-IDF v5.5](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32s3/get-started/). The build uses its
+toolchain, headers, ROM linker scripts and PHY library, but not its build system.
+
+```sh
+. ~/esp/esp-idf/export.sh
+cd firmware
+make                                  # build/rtx-sa.bin
+make flash PORT=/dev/ttyACM0          # bootloader 0x0, partition table 0x8000, image 0x10000 (overwrites the flash)
+```
+
+Later updates only need the image: `esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x10000 build/rtx-sa.bin`. The
+settings live in sector `0x9000` (`nvs` partition). `esptool.py erase_region 0x9000 0x1000` returns to the defaults.
+
+Build-time settings at the top of `firmware/src/main.c`:
+- `CW_MESSAGE`
+- the defaults for frequency, mode, WPM and display type
+- `XTAL_PPB`, the crystal correction, e.g. `+23000` if the carrier is 55 kHz low at 2400 MHz
+- the AM depth, the FM deviation and the SSB pilot carrier
+- the thermal model (`THERMAL`, `TH_*`).
+
+## Measured
+
+On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz test tone replaced the microphone for the voice modes.
+
+| | Result |
+|---|---|
+| CW | the boot call decodes; 15 and 20 WPM measured |
+| USB | tone 1.0 kHz above the carrier; carrier −22 dB, other sideband below −34 dB |
+| LSB | tone 1.0 kHz below the carrier; carrier −18 dB, other sideband −32 dB |
+| AM | sidebands −8 / −11.5 dBc at ±1 kHz (about 65 % modulation; the asymmetry is the gain control's phase shift) |
+| FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |
+| Timing | worst loop pass 21.3 µs of 25 µs with the display redrawing during USB; no overruns |
+| Settings | written to and read back from the flash; frequency and WPM restored after a reset |
+
+### Known limitations
+
+- **Crystal error.** The board's frequency is only as good as its 40 MHz crystal. This one was 55 kHz low at 2400 MHz (PlutoSDR
+  reference error included); set `XTAL_PPB` to correct it.
+- **Thermal drift.** The model numbers are those of esp32-sdr-trx's board 1, not of every board. On another board, the first 16 s
+  of CW drifted −160 Hz with the correction and +60 Hz without it. Fit your own with esp32-sdr-trx's `scripts/drift/`.
+- **Phase jumps.** About every 105 ms the carrier jumps by roughly 100° in phase for 0.5 ms. The image of esp32-sdr-trx shows
+  the same jumps, so they come from the chip, not from this code.
+- **Spurious lines.** Some lines 4–6 kHz below the carrier sit about 30 dB down, also in plain CW.
+- **The PLL's quantisation noise.** It leaves a pedestal around the carrier; esp32-sdr-trx's transmitter guide gives the
+  numbers.
+
+## Repository
+
+```
+firmware/
+  src/main.c        transmitter loop, modes, microphone, CW, thermal correction
+  src/panel.c       front panel: fields, encoder, buttons, screen
+  src/oled.c        SSD1306 / SH1106 driver, non-blocking bit-banged I2C
+  src/settings.c    settings record in the flash (ROM SPI flash routines)
+  src/radio.c ...   radio bring-up and transmitter entry points (from esp32-sdr-trx)
+  flash/            ESP-IDF bootloader and partition table
+docs/images/        drawings (generated SVG)
+```
+
+## Credits and licence
+
+- **Jochen Hammes ([@jochenhammes](https://github.com/jochenhammes)).**
+  [esp32-sdr-trx](https://github.com/jochenhammes/esp32-sdr-trx) is the original research and code of the transmitter this
+  project uses.
+- **h0m3us3r.** [eSpDR](https://github.com/h0m3us3r/eSpDR), the ESP32-S3 radio bring-up that esp32-sdr-trx builds on.
+- **[ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA).** The model for the front panel's controls.
+- Ported, extended and documented with Claude Code (Anthropic) as the coding assistant. Every measurement above was taken on
+  hardware.
+
+Licence: [Zero-Clause BSD](LICENSE), as esp32-sdr-trx and eSpDR. The bootloader and partition table in `firmware/flash/` are
+Espressif's (Apache-2.0). See [NOTICE](NOTICE).

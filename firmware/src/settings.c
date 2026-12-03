@@ -1,0 +1,62 @@
+/*
+ * Settings record in the flash. The image runs from RAM (code and data), so the cache can be suspended while the ROM's SPI flash
+ * routines erase and write the sector; nothing else touches the flash meanwhile (no interrupts are used).
+ */
+#include "settings.h"
+
+#include "esp_rom_spiflash.h"
+
+#define SECTOR_ADDRESS 0x9000u /* the first sector of the `nvs` partition of the partition table in flash/ */
+#define MAGIC 0x31585452u      /* "RTX1" */
+
+struct record {
+    uint32_t magic;
+    struct settings s;
+    uint32_t check;
+};
+
+struct settings settings;
+
+uint32_t rom_Cache_Suspend_ICache(void);
+void Cache_Resume_ICache(uint32_t autoload);
+uint32_t rom_Cache_Suspend_DCache(void);
+void Cache_Resume_DCache(uint32_t autoload);
+
+static uint32_t checksum(const struct record *r)
+{
+    const uint8_t *p = (const uint8_t *)&r->s;
+    uint32_t h = 2166136261u; /* FNV-1a */
+    for (unsigned i = 0; i < sizeof(r->s); i++)
+        h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+
+static bool valid(const struct settings *s)
+{
+    return s->dial_hz >= DIAL_MIN_HZ && s->dial_hz <= DIAL_MAX_HZ && s->mode < MODE_COUNT && s->atten_db <= ATTEN_MAX_DB &&
+           s->wpm >= WPM_MIN && s->wpm <= WPM_MAX && s->sh1106 <= 1;
+}
+
+void settings_load(const struct settings *defaults)
+{
+    struct record r;
+    settings = *defaults;
+    uint32_t i = rom_Cache_Suspend_ICache(), d = rom_Cache_Suspend_DCache();
+    esp_rom_spiflash_result_t ok = esp_rom_spiflash_read(SECTOR_ADDRESS, (uint32_t *)&r, sizeof(r));
+    Cache_Resume_DCache(d);
+    Cache_Resume_ICache(i);
+    if (ok == ESP_ROM_SPIFLASH_RESULT_OK && r.magic == MAGIC && r.check == checksum(&r) && valid(&r.s))
+        settings = r.s;
+}
+
+bool settings_save(void)
+{
+    struct record r = {.magic = MAGIC, .s = settings};
+    r.check = checksum(&r);
+    uint32_t i = rom_Cache_Suspend_ICache(), d = rom_Cache_Suspend_DCache();
+    bool ok = esp_rom_spiflash_erase_sector(SECTOR_ADDRESS / 4096) == ESP_ROM_SPIFLASH_RESULT_OK &&
+              esp_rom_spiflash_write(SECTOR_ADDRESS, (const uint32_t *)&r, sizeof(r)) == ESP_ROM_SPIFLASH_RESULT_OK;
+    Cache_Resume_DCache(d);
+    Cache_Resume_ICache(i);
+    return ok;
+}
