@@ -38,8 +38,8 @@ need an amplifier and a dish (see the notes below).
 > **Transmitting needs an amateur radio licence** that covers the frequency, the mode and your call sign. Change `CW_MESSAGE` in
 > `firmware/src/main.c` to your own call before you transmit. `TANET-777` is only the example in this repository.
 >
-> **Despite the "transceiver" in its name, this firmware only transmits.** The ESP32-S3's receiver is part of esp32-sdr-trx, where a
-> PC does the demodulation. It is not part of this stand-alone image.
+> **The receiver is a Wi-Fi front end.** It hears strong nearby signals well, but expect Wi-Fi-class sensitivity, far below that
+> of a PlutoSDR (esp32-sdr-trx's receiver guide).
 >
 > **The output is weak:** some microwatts from the module's PCB antenna, according to esp32-sdr-trx's measurements. Treat it as a
 > beacon or a test source for short distances, or follow it with a filtered amplifier.

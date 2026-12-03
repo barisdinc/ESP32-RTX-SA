@@ -38,8 +38,8 @@ amplifikatör ve çanak antenle güçlendirilmesi gerekir (aşağıdaki notlara 
 > **Yayın yapmak için amatör telsiz lisansı gerekir.** Lisans frekansı, modu ve çağrı işaretinizi kapsamalıdır. Yayına çıkmadan önce
 > `firmware/src/main.c` içindeki `CW_MESSAGE`'ı kendi çağrı işaretinizle değiştirin; `TANET-777` bu depodaki örnektir.
 >
-> **Adında "transceiver" (alıcı-verici) geçse de bu firmware sadece yayın yapar.** ESP32-S3'ün alıcısı esp32-sdr-trx projesinde, PC
-> üzerinde demodülasyonla çalışıyor. Bu bağımsız imajda yok.
+> **Alıcı bir Wi-Fi ön ucudur.** Yakındaki güçlü sinyalleri iyi duyar, ama hassasiyeti Wi-Fi düzeyindedir, bir PlutoSDR'ınkinin çok
+> altındadır (esp32-sdr-trx'in alıcı kılavuzu).
 >
 > **Çıkış gücü çok düşüktür:** esp32-sdr-trx'in ölçümlerine göre modülün PCB anteninden birkaç mikrowatt. Bunu kısa mesafeli bir
 > beacon ya da test kaynağı olarak düşünün, ya da arkasına filtreli bir amplifikatör koyun.
