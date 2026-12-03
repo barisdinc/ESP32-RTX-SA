@@ -1,6 +1,7 @@
 # ESP32-RTX-SA: Stand-Alone 13 cm All-Mode Transceiver
 
 **English** | [Türkçe](README.tr.md)
+
 [Initial Youtube test video](https://youtu.be/ONShkakawB8)
 
 An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
