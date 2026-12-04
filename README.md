@@ -64,7 +64,8 @@ MAX9814 microphone module, buttons.</sub></p>
 | Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, chosen at build time (`OLED_SH1106`); found at I2C address 0x3C or 0x3D |
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT, a CW paddle (optional); operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
 | Settings | frequency, mode, WPM, equaliser, QO-100 mode and its offsets are kept in the flash |
-| QO-100 tuning | the screen shows the downlink (dial + 8089.5 MHz); RX and TX offsets of ±999.99 kHz; PTT sends 200 ms of carrier, then listens for 800 ms, and again |
+| Offsets | RX and TX of ±999.99 kHz from the dial, in every mode |
+| QO-100 tuning | the screen shows the downlink (dial + 8089.5 MHz); PTT sends 200 ms of carrier, then listens for 800 ms, and again |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
 | Receiver | USB, LSB, CW, AM, FM (only USB checked on the air); 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
 | Host | none. The image boots from the flash; USB is needed only to write the image |
@@ -142,7 +143,8 @@ At power-up the radio receives (**RX**) until PTT is pressed, or in CW-P a paddl
 - **EQ.** K3 opens the equaliser screen: **LOW**, **MID** and **HIGH**, each 1–10 with a bar. They shape the microphone's sound
   before the AGC, so the overall level stays the same. K3 on **EQ** at the top, or K2 held, returns to the main screen.
 - **QO OFF / QO-100.** QO-100 tuning, see below.
-- **RX, TX** (QO-100 only). The receive and transmit offsets in kHz. K1 and K2 move the cursor over the 100 kHz to 10 Hz digits.
+- **RX, TX.** The receive and transmit offsets in kHz, in every mode: the radio receives at the dial plus RX and transmits
+  at the dial plus TX. K1 and K2 move the cursor over the 100 kHz to 10 Hz digits.
 
 ### QO-100 tuning
 
@@ -150,8 +152,8 @@ To hear your own signal come back from the satellite, the downlink (10489.5–10
 example from an LNB whose local oscillator is changed to 8089.5 MHz. With **QO-100** selected:
 
 - The frequency on the screen is the downlink: the dial plus 8089.5 MHz (`10489.777.00` for a dial of 2400.277 MHz).
-- The board transmits at the dial plus the **TX** offset and receives at the dial plus the **RX** offset. The RX offset takes up
-  the error of the LNB's oscillator, the TX offset that of the board's crystal.
+- The **RX** offset takes up the error of the LNB's oscillator, the **TX** offset that of the board's crystal (the offsets apply
+  in every mode).
 - Holding PTT sends 200 ms of plain carrier (in every mode), then listens for 800 ms, and repeats. The return of each send
   arrives about 250 ms after it starts, inside the listening time. Released, the board receives as usual.
 

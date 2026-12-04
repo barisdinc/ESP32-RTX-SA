@@ -107,13 +107,11 @@ static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; 
 
 static bool offset_field(unsigned f) { return f == F_RXOFF || f == F_TXOFF; }
 
-/* The next field of the screen in direction d (+-1) that is shown: the offsets only in QO-100 mode. */
+/* The next field of the screen in direction d (+-1). */
 static void select_next(int d)
 {
     int lo = ui.eq_screen ? F_EQ_BACK : 0, n = ui.eq_screen ? F_ALL - F_EQ_BACK : F_N;
-    do
-        ui.sel = (uint8_t)(lo + ((int)ui.sel - lo + d + n) % n);
-    while (offset_field(ui.sel) && !settings.qo100);
+    ui.sel = (uint8_t)(lo + ((int)ui.sel - lo + d + n) % n);
 }
 
 /* To the equaliser screen (its LOW band selected) or back to the main screen (EQ selected). */
@@ -342,7 +340,7 @@ static void draw_eq(unsigned part, const struct settings *v)
  *   2400  2 7 7 . 0 0
  *
  *   QO OFF   WPM 15      EQ    QO-100 tuning, CW speed; EQ opens the equaliser screen
- *   RX+000.00     TX+000.00    QO-100 only: receive and transmit offsets in kHz
+ *   RX+000.00     TX+000.00    receive and transmit offsets in kHz (in every mode)
  *
  * The digit under the frequency cursor is inverted while edited. In QO-100 mode the frequency shown is the downlink, 10489 and
  * 777.00 for a dial of 2400.277.00. One part a tick, so that no tick runs over.
@@ -422,11 +420,9 @@ static void draw(unsigned part)
         field(5, 116, "EQ", F_EQ);
     } else if (part == P_RXOFF) {
         oled_clear(7);
-        if (v->qo100)
-            offset(0, "RX", v->rx_off_hz, F_RXOFF);
+        offset(0, "RX", v->rx_off_hz, F_RXOFF);
     } else if (part == P_TXOFF) {
-        if (v->qo100)
-            offset(72, "TX", v->tx_off_hz, F_TXOFF);
+        offset(72, "TX", v->tx_off_hz, F_TXOFF);
     }
 }
 

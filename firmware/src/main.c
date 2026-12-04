@@ -10,8 +10,9 @@
  *   front panel      display, encoder and buttons (panel.c): frequency, mode, CW speed, QO-100 and the TX equaliser.
  *                    The transmitter always runs at full level (an amplifier or attenuator sets the power)
  *   QO-100 tuning    (a setting) PTT held sends QO_SEND_TICKS of carrier, then listens for QO_LISTEN_TICKS, and again: the
- *                    satellite's return of each send arrives about 250 ms after it. Transmits at dial + tx_off_hz and receives at
- *                    dial + rx_off_hz (the downlink converted to 2.4 GHz by an LNB with an 8089.5 MHz LO, its error in rx_off_hz)
+ *                    satellite's return of each send arrives about 250 ms after it
+ *   offsets          in every mode the radio transmits at dial + tx_off_hz and receives at dial + rx_off_hz (e.g. the error of an
+ *                    LNB with an 8089.5 MHz LO that converts the QO-100 downlink to 2.4 GHz, in rx_off_hz)
  *
  * Transmitting, the carrier is the ESP32-S3's own PHY test tone, steered 40 000 times a second in frequency (the low byte of the PLL
  * word) and in level (the gain code): polar modulation, as found and measured in esp32-sdr-trx by Jochen Hammes (jochenhammes), on
@@ -104,8 +105,8 @@
 /* ---- frequency ----------------------------------------------------------------------------------------------------- */
 
 /* Where the radio transmits and receives: the dial, moved by the offsets in QO-100 mode. */
-static uint32_t tx_hz(void) { return settings.dial_hz + (settings.qo100 ? settings.tx_off_hz : 0); }
-static uint32_t rx_hz(void) { return settings.dial_hz + (settings.qo100 ? settings.rx_off_hz : 0); }
+static uint32_t tx_hz(void) { return settings.dial_hz + settings.tx_off_hz; }
+static uint32_t rx_hz(void) { return settings.dial_hz + settings.rx_off_hz; }
 
 static uint32_t word;
 static int32_t static_q16; /* dial frequency minus the PLL word, in word steps, Q16 */
