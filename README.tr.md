@@ -133,7 +133,7 @@ sağ üstte **CQ** yazar. PTT çağrıyı keser.
 - **Frekans.** İmleç 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz ve 10 Hz haneleri arasında gezer. Enkoder çevrildikçe telsiz
   hemen yeni frekansa geçer; iptal edilirse eski frekansa döner.
 - **Mod.** CW → USB → LSB → AM → FM. CW'de PTT düz taşıyıcıyı anahtarlar (düz anahtar gibi).
-- **PWR.** 0 ile −17 dB arası.
+- **PWR.** 0 ile −17 dB arası. USB ve LSB'de 0 dB'de tutun (bkz. Bilinen sınırlamalar).
 - **WPM.** 5–40.
 - **SEND CQ.** CW mesajını tekrar gönderir.
 - **SH1106 / SSD1306.** Görüntüyü SH1106'nın iki sütunu kadar kaydırır. Yanlış tip seçilse de iki ekran da çalışır, fark sadece
@@ -177,7 +177,7 @@ dönülür.
 - `CW_MESSAGE`
 - frekans, mod, WPM ve ekran tipinin varsayılanları
 - `XTAL_PPB`, yani kristal düzeltmesi; örneğin taşıyıcı 2400 MHz'de 55 kHz aşağıdaysa `+23000`
-- AM derinliği, FM sapması ve SSB pilot taşıyıcısı
+- AM derinliği, FM sapması, SSB pilot taşıyıcısı (`SSB_CARRIER`, kapalı) ve SSB duraklama kapısı (`SSB_GATE`)
 - termal model (`THERMAL`, `TH_*`).
 
 Alıcıyı ekran ya da ses yükselteci olmadan denetlemek için bir hata ayıklama imajı derlenebilir. Bu imaj alım sırasında
@@ -197,8 +197,9 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 | | Sonuç |
 |---|---|
 | CW | CQ çağrısı çözülüyor; 15 ve 20 WPM ölçüldü |
-| USB | ton taşıyıcının 1.0 kHz üstünde; taşıyıcı −22 dB, karşı yan bant −34 dB'nin altında |
-| LSB | ton taşıyıcının 1.0 kHz altında; taşıyıcı −18 dB, karşı yan bant −32 dB |
+| USB | ton taşıyıcının 1.0 kHz üstünde; karşı yan bant −34 dB'nin altında |
+| LSB | ton taşıyıcının 1.0 kHz altında; karşı yan bant −32 dB |
+| SSB taşıyıcısı | USB, 2 s iki ton (700 ve 1900 Hz), ardından 2 s sessizlik: tonlarla taşıyıcı −45 dBc (PEP), aralarda ayarlı frekansta, PWR 0 dB'de −38 dBc, −17 dB'de −42 dBc; espdr-tx'in %5'lik pilotuyla ve kapısız −19 ve −10 dBc idi. Üçüncü derece IMD yaklaşık −30 dBc |
 | AM | ±1 kHz'de yan bantlar −8 / −11.5 dBc (yaklaşık %65 modülasyon; asimetri kazanç kontrolünün faz kaymasından) |
 | FM | ±1, 2, 3, 4 kHz'de Bessel çizgileri ve sönmüş taşıyıcı: modülasyon indeksi 2.4, yani 2.4 kHz sapma |
 | Zamanlama | USB yayını sırasında ekran sürekli yenilenirken en uzun tur 25 µs'nin 21.3 µs'si; hiç taşma yok |
@@ -218,6 +219,10 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 - **Faz sıçramaları.** Yaklaşık her 105 ms'de taşıyıcının fazı 0.5 ms boyunca yaklaşık 100° sıçrar. esp32-sdr-trx'in imajında da
   aynı sıçramalar var; yani kaynağı bu kod değil, çiptir.
 - **İstenmeyen çizgiler.** Taşıyıcının 4–6 kHz altında, düz CW'de bile görülen, yaklaşık −30 dB'lik çizgiler var.
+- **SSB ve PWR.** Bu kartta kazanç kodları yalnızca 13–15 dB'lik bir aralığı kapsar ve AGC konuşma tepelerini en güçlü kodun
+  yaklaşık 6 dB altında tutar. Zarfın sessiz kısımları daha aşağı inemez; bu yüzden verici aralarda tonu kapatır (`SSB_GATE`).
+  Düşük PWR ayarları konuşma tepelerini en zayıf koda kadar indirir: yaklaşık −6 dB'nin altında USB ve LSB zarflarını kaybeder,
+  yalnızca fazları kalır. SSB'de PWR'yi 0 dB'de tutun, seviyeyi bir zayıflatıcı ya da amfiyle ayarlayın.
 - **PLL'in kuantalama gürültüsü.** Taşıyıcının etrafında bir taban oluşturur; sayılar esp32-sdr-trx'in verici kılavuzunda.
 
 ## Depo yapısı

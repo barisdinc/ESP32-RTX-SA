@@ -57,7 +57,11 @@
 #define MIC_CHANNEL 0
 #define PTT_GPIO 4
 
-#define SSB_CARRIER 0.05f  /* the carrier's share of the peak envelope in USB and LSB, as espdr-tx's default */
+#define SSB_CARRIER 0.0f /* the carrier's share of the peak envelope in USB and LSB (espdr-tx's default: 0.05) */
+/* SSB pauses: the weakest gain code is only 13-15 dB under the strongest, so a quiet envelope cannot go lower and leaves a carrier.
+ * The tone is switched off once the envelope (before PWR) stays under that code for GATE_TICKS, and on again when it rises. */
+#define SSB_GATE 1 /* 0 = off */
+#define GATE_TICKS 800u /* 20 ms */
 #define AM_DEPTH 1.6f      /* the AGC holds the speech peaks near 0.5: about 80 % modulation */
 #define FM_DEV_HZ 5000.0f  /* deviation at full scale; the speech peaks reach about 2.5 kHz */
 #define MIC_MAX_GAIN 20.0f /* AGC: at most 26 dB; a microphone module with a preamplifier (MAX9814, MAX4466) is expected */
@@ -102,6 +106,8 @@ static uint32_t rx_hz(void) { return settings.dial_hz + (settings.qo100 ? settin
 static uint32_t word;
 static int32_t static_q16; /* dial frequency minus the PLL word, in word steps, Q16 */
 static bool tuned, keyed;
+static bool gated;          /* SSB_GATE: the tone is off for a pause */
+static uint32_t gate_quiet; /* SSB_GATE: updates in a row under the weakest gain code */
 static int32_t fb1, fb2;  /* error feedback of the 1/16 steps, Q16 */
 static int32_t thermal_q16; /* thermal drift correction in word steps, Q16 */
 
@@ -514,6 +520,8 @@ void app_main(void)
                 state = TX;
                 tx_ticks = 0;
                 fade = 0;
+                gated = false;
+                gate_quiet = 0;
             } else if (cq_pending) {
                 state = CQ;
                 cw_index = 0;
@@ -556,6 +564,8 @@ void app_main(void)
             state = TX;
             tx_ticks = 0;
             fade = 0;
+            gated = false;
+            gate_quiet = 0;
         }
 
         float level = level_ratio[settings.atten_db];
@@ -599,9 +609,9 @@ void app_main(void)
                 state = IDLE;
                 break;
             }
-            if (!keyed && tuned)
+            if (!keyed && tuned && !gated)
                 key(true);
-            if (!keyed)
+            if (!keyed && !gated)
                 break;
             tx_ticks++;
             if (settings.mode == MODE_CW || settings.qo100) { /* QO-100 tuning sends a plain carrier in every mode */
@@ -630,8 +640,21 @@ void app_main(void)
                     float f = atan2_approx(zi * pr - zr * pi, zr * pr + zi * pi) * Q4_PER_RADIAN; /* angle of z * conj(previous) */
                     pr = zr;
                     pi = zi;
+                    float z2 = zr * zr + zi * zi;
+                    if (SSB_GATE) {
+                        gate_quiet = z2 < gain_bounds[62] ? gate_quiet + 1 : 0;
+                        if ((gate_quiet >= GATE_TICKS) != gated) {
+                            gated = !gated;
+                            key(!gated && tuned);
+                        }
+                        if (gated) { /* the PLL stays at the dial: the tone's leakage would sit at the last instantaneous frequency */
+                            emit(TX_GAIN_WEAKEST, 0);
+                            gain_prev = TX_GAIN_WEAKEST;
+                            break;
+                        }
+                    }
                     emit(gain_prev, (int32_t)(f + (f < 0 ? -0.5f : 0.5f))); /* the gain path one update later, as espdr-tx */
-                    gain_prev = gain_code((zr * zr + zi * zi) * level);
+                    gain_prev = gain_code(z2 * level);
                 }
             }
             break;

@@ -133,7 +133,7 @@ saved speed (top right shows **CQ**); PTT interrupts the call.
 - **Frequency.** Its cursor moves over the 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz and 10 Hz digits. The radio follows the
   encoder while you turn it, and a cancel returns to the old frequency.
 - **Mode.** CW → USB → LSB → AM → FM. In CW, PTT keys a plain carrier (a straight key).
-- **PWR.** 0 to −17 dB.
+- **PWR.** 0 to −17 dB. In USB and LSB keep it at 0 dB (see Known limitations).
 - **WPM.** 5–40.
 - **SEND CQ.** Sends the CW message again.
 - **SH1106 / SSD1306.** Shifts the picture by the SH1106's two columns. Both types work either way, only 2 pixels apart.
@@ -175,7 +175,7 @@ Build-time settings at the top of `firmware/src/main.c`:
 - `CW_MESSAGE`
 - the defaults for frequency, mode, WPM and display type
 - `XTAL_PPB`, the crystal correction, e.g. `+23000` if the carrier is 55 kHz low at 2400 MHz
-- the AM depth, the FM deviation and the SSB pilot carrier
+- the AM depth, the FM deviation, the SSB pilot carrier (`SSB_CARRIER`, off) and the SSB pause gate (`SSB_GATE`)
 - the thermal model (`THERMAL`, `TH_*`).
 
 To check the receiver without the display or an audio amplifier, build a debug image. While receiving, it sends the IQ around
@@ -194,8 +194,9 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 | | Result |
 |---|---|
 | CW | the CQ call decodes; 15 and 20 WPM measured |
-| USB | tone 1.0 kHz above the carrier; carrier −22 dB, other sideband below −34 dB |
-| LSB | tone 1.0 kHz below the carrier; carrier −18 dB, other sideband −32 dB |
+| USB | tone 1.0 kHz above the carrier; other sideband below −34 dB |
+| LSB | tone 1.0 kHz below the carrier; other sideband −32 dB |
+| SSB carrier | USB, two tones (700 and 1900 Hz) for 2 s, then 2 s of silence: carrier −45 dBc (PEP) with the tones, −38 dBc in the pauses at PWR 0 dB and −42 dBc at −17 dB, at the dial frequency; with espdr-tx's 5 % pilot and no gate it was −19 and −10 dBc. Third-order IMD about −30 dBc |
 | AM | sidebands −8 / −11.5 dBc at ±1 kHz (about 65 % modulation; the asymmetry is the gain control's phase shift) |
 | FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |
 | Timing | worst loop pass 21.3 µs of 25 µs with the display redrawing during USB; no overruns |
@@ -214,6 +215,10 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 - **Phase jumps.** About every 105 ms the carrier jumps by roughly 100° in phase for 0.5 ms. The image of esp32-sdr-trx shows
   the same jumps, so they come from the chip, not from this code.
 - **Spurious lines.** Some lines 4–6 kHz below the carrier sit about 30 dB down, also in plain CW.
+- **SSB and PWR.** On this board the gain codes span only 13–15 dB, and the AGC holds the speech peaks about 6 dB under the
+  strongest code. Quiet parts of the envelope cannot go lower, so the transmitter switches the tone off in pauses (`SSB_GATE`).
+  Lower PWR settings push the speech peaks down to the weakest code: below about −6 dB, USB and LSB lose their envelope and
+  keep only the phase. Keep PWR at 0 dB in SSB and set the level with an attenuator or the amplifier.
 - **The PLL's quantisation noise.** It leaves a pedestal around the carrier; esp32-sdr-trx's transmitter guide gives the
   numbers.
 
