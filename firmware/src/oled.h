@@ -13,5 +13,10 @@ bool oled_poll(unsigned steps); /* sends up to `steps` steps (three a bit), 2 us
 void oled_clear(unsigned page);
 void oled_text(unsigned page, unsigned x, const char *s);    /* 5x7 font, 6 pixels a character */
 unsigned oled_big(unsigned page, unsigned x, const char *s); /* twice the size over two pages; returns the end x */
+/* sx times as wide and sy times as tall from pixel row y (any row; drawn into what is there); sx pixels between characters, a
+ * point is one glyph column (sx pixels) wide. Returns the end x, after the gap. */
+unsigned oled_scaled(unsigned y, unsigned x, const char *s, unsigned sx, unsigned sy);
+/* One column k (0 .. 4) of character c, scaled as oled_scaled() does, at x: for drawing a large text a little at a time. */
+void oled_scaled_column(unsigned y, unsigned x, char c, unsigned k, unsigned sx, unsigned sy);
 void oled_invert(unsigned page, unsigned x0, unsigned x1);
 void oled_line(unsigned page, unsigned x0, unsigned x1, uint8_t bits);

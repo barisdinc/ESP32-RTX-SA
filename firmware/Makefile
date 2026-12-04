@@ -100,6 +100,9 @@ all: $(BUILD)/rtx-sa.bin
 $(BUILD)/%.o: src/%.c $(wildcard src/*.h) $(wildcard $(PROTOCOL)/*.h) sdkconfig.h | $(BUILD)
 	$(CC) $(APP_CFLAGS) -c $< -o $@
 
+# The front panel and the display are not on the signal path: built for size, they leave room in core 0's bank.
+$(BUILD)/panel.o $(BUILD)/oled.o: APP_CFLAGS += -Os
+
 $(BUILD)/sdk/%.o: | $(BUILD)/sdk
 	$(CC) $(SDK_CFLAGS) -c $(filter %/$*.c,$(SDK_SOURCES)) -o $@
 

@@ -132,7 +132,7 @@ At power-up the radio receives (**RX**) until PTT is pressed, or in CW-P a paddl
 | K2 held 0.8 s | – | cancel, back to the old value |
 | K3 or encoder push | edit the field; on **EQ**: open the equaliser | confirm; the settings are written to the flash |
 
-- **Frequency.** Its cursor moves over the 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz and 10 Hz digits. The radio follows the
+- **Frequency.** The kHz and 10 Hz digits are shown large, the MHz digits small at the left under the mode. Its cursor moves over the 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz and 10 Hz digits. The radio follows the
   encoder while you turn it, and a cancel returns to the old frequency.
 - **Mode.** CW → CW-P → USB → LSB → AM → FM. In CW, PTT keys a plain carrier (a straight key).
 - **CW-P.** The paddle keys an iambic keyer (mode A, with an element memory) at the WPM speed: a dot is 1.2 s / WPM, a dash
@@ -201,7 +201,7 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 | SSB carrier | USB, two tones (700 and 1900 Hz) for 2 s, then 2 s of silence: carrier −45 dBc (PEP) with the tones, −38 dBc in the pauses, at the dial frequency; with espdr-tx's 5 % pilot and no gate it was −19 and −10 dBc. Third-order IMD about −30 dBc |
 | AM | sidebands −8 / −11.5 dBc at ±1 kHz (about 65 % modulation; the asymmetry is the gain control's phase shift) |
 | FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |
-| Timing | worst loop pass 21.3 µs of 25 µs with the display redrawing during USB; no overruns |
+| Timing | worst loop pass 16.3 µs of 25 µs in USB with the display redrawing all the time (the screen is drawn in 41 parts, at most 6.4 µs each) |
 | Settings | written to and read back from the flash; frequency and WPM restored after a reset |
 | QO-100 tuning | with PTT held: carrier 201 ms, then 867 ms off (21 ms to receiving, 800 ms listening, about 41 ms back to transmitting), a period of 1.07 s; the receiver runs 226 ms after the carrier starts, before the satellite's return (about 250 ms). Measured with a PlutoSDR and `tools/rx_debug.py`, without a satellite |
 | Receiver | USB, a PlutoSDR tone at 0 dB gain, read with `tools/rx_debug.py`: 47–52 dB above the noise in the 31.25 ksps IQ, a 1.1 kHz audio tone 80 dB above its spectrum's median; no lost samples; the tone appeared 4.5 kHz above the PlutoSDR's setting |

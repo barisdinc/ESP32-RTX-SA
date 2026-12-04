@@ -132,7 +132,7 @@ Açılışta telsiz PTT'ye, CW-P'de ise bir paddle koluna basılana kadar alır 
 | K2 0.8 s basılı | – | iptal, eski değere döner |
 | K3 veya enkoder basma | alanı düzenlemeye açar; **EQ** üzerinde: ekolayzeri açar | onaylar; ayarlar flash'a yazılır |
 
-- **Frekans.** İmleç 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz ve 10 Hz haneleri arasında gezer. Enkoder çevrildikçe telsiz
+- **Frekans.** kHz ve 10 Hz haneleri büyük, MHz haneleri solda, modun altında küçük görünür. İmleç 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz ve 10 Hz haneleri arasında gezer. Enkoder çevrildikçe telsiz
   hemen yeni frekansa geçer; iptal edilirse eski frekansa döner.
 - **Mod.** CW → CW-P → USB → LSB → AM → FM. CW'de PTT düz taşıyıcıyı anahtarlar (düz anahtar gibi).
 - **CW-P.** Paddle, WPM hızında iambic bir anahtarlayıcıyı (mod A, eleman hafızalı) sürer: nokta 1.2 s / WPM, çizgi üç nokta,
@@ -204,7 +204,7 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 | SSB taşıyıcısı | USB, 2 s iki ton (700 ve 1900 Hz), ardından 2 s sessizlik: tonlarla taşıyıcı −45 dBc (PEP), aralarda ayarlı frekansta −38 dBc; espdr-tx'in %5'lik pilotuyla ve kapısız −19 ve −10 dBc idi. Üçüncü derece IMD yaklaşık −30 dBc |
 | AM | ±1 kHz'de yan bantlar −8 / −11.5 dBc (yaklaşık %65 modülasyon; asimetri kazanç kontrolünün faz kaymasından) |
 | FM | ±1, 2, 3, 4 kHz'de Bessel çizgileri ve sönmüş taşıyıcı: modülasyon indeksi 2.4, yani 2.4 kHz sapma |
-| Zamanlama | USB yayını sırasında ekran sürekli yenilenirken en uzun tur 25 µs'nin 21.3 µs'si; hiç taşma yok |
+| Zamanlama | USB'de ekran sürekli yenilenirken en uzun tur 25 µs'nin 16.3 µs'si (ekran 41 parçada çizilir, her biri en fazla 6.4 µs) |
 | Ayarlar | flash'a yazıldı ve geri okundu; reset sonrası frekans ve WPM geri geldi |
 | QO-100 ayarı | PTT basılıyken: 201 ms taşıyıcı, ardından 867 ms boşluk (alıcıya geçiş 21 ms, 800 ms dinleme, vericiye dönüş yaklaşık 41 ms), periyot 1.07 s; alıcı taşıyıcı başladıktan 226 ms sonra çalışıyor, uydunun dönüşünden (yaklaşık 250 ms) önce. PlutoSDR ve `tools/rx_debug.py` ile, uydu olmadan ölçüldü |
 | Alıcı | USB, 0 dB kazançla PlutoSDR tonu, `tools/rx_debug.py` ile okundu: 31.25 ksps IQ'da gürültünün 47–52 dB üstünde, seste spektrumun ortancasının 80 dB üstünde 1.1 kHz ton; örnek kaybı yok; ton PlutoSDR'ın ayarının 4.5 kHz üstünde göründü |

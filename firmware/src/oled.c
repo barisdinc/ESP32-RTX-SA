@@ -307,6 +307,33 @@ unsigned oled_big(unsigned page, unsigned x, const char *s)
     return x;
 }
 
+void oled_scaled_column(unsigned y, unsigned x, char c, unsigned k, unsigned sx, unsigned sy)
+{
+    clean = 0;
+    unsigned bits = c == '.' ? (k == 1 ? 0x40 : 0) : glyph(c)[k]; /* a square point on the baseline */
+    uint32_t col[2] = {0, 0}; /* the column's 64 screen rows */
+    for (unsigned r = 0, row = y; r < 7; r++)
+        for (unsigned t = 0; t < sy; t++, row++)
+            if (bits >> r & 1)
+                col[row >> 5] |= 1u << (row & 31);
+    for (unsigned p = y / 8; p <= (y + 7 * sy - 1) / 8; p++) {
+        uint8_t b = (uint8_t)(col[p >> 2] >> (8 * (p & 3)));
+        for (unsigned i = 0; i < sx && x + i < 128; i++)
+            frame[p][x + i] |= b;
+    }
+}
+
+unsigned oled_scaled(unsigned y, unsigned x, const char *s, unsigned sx, unsigned sy)
+{
+    for (; *s; s++) {
+        unsigned first = *s == '.' ? 1 : 0, last = *s == '.' ? 1 : 4; /* a point is one column */
+        for (unsigned k = first; k <= last; k++, x += sx)
+            oled_scaled_column(y, x, *s, k, sx, sy);
+        x += sx;
+    }
+    return x < 128 ? x : 128;
+}
+
 void oled_invert(unsigned page, unsigned x0, unsigned x1)
 {
     clean = 0;
