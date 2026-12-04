@@ -4,7 +4,7 @@
 
 An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
 (2320–2450 MHz). It works without a PC: it boots from the flash and starts receiving. Hold PTT to transmit
-**USB, LSB, AM or FM** voice, or to key **CW**; **SEND CQ** on the panel sends a CW call. The front panel sets the frequency, mode, power and CW speed, and the settings
+**USB, LSB, AM or FM** voice, or to key **CW**; **SEND CQ** on the panel sends a CW call. The front panel sets the frequency, mode and CW speed, and the settings
 survive a reset. With PTT released, the same image receives the selected mode and plays the audio as PWM on GPIO 18
 (checked on the air in USB, see Measured).
 
@@ -59,11 +59,11 @@ MAX9814 microphone module, buttons.</sub></p>
 |---|---|
 | Band | 2320.000–2450.000 MHz, 10 Hz steps: the 13 cm band (2300–2450 MHz) from where the transmitter reaches |
 | Modes | CW (CQ call from the panel, and PTT as a straight key), USB, LSB, AM, FM (narrow, ±2.5 kHz) |
-| Power | 0 to −17 dB in 1 dB steps (the chip's 18 dB gain control range) |
+| Power | always the full level of the chip; an attenuator or the amplifier sets the power (see Known limitations) |
 | CW | 5–40 WPM, 5 ms rise and fall; the message is set at build time |
-| Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, selectable on the panel; found at I2C address 0x3C or 0x3D |
+| Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, chosen at build time (`OLED_SH1106`); found at I2C address 0x3C or 0x3D |
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT; operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
-| Settings | frequency, mode, power, WPM, display type, QO-100 mode and its offsets are kept in the flash |
+| Settings | frequency, mode, WPM, QO-100 mode and its offsets are kept in the flash |
 | QO-100 tuning | the screen shows the downlink (dial + 8089.5 MHz); RX and TX offsets of ±999.99 kHz; PTT sends 200 ms of carrier, then listens for 800 ms, and again |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
 | Receiver | USB, LSB, CW, AM, FM (only USB checked on the air); 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
@@ -133,15 +133,10 @@ saved speed (top right shows **CQ**); PTT interrupts the call.
 - **Frequency.** Its cursor moves over the 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz and 10 Hz digits. The radio follows the
   encoder while you turn it, and a cancel returns to the old frequency.
 - **Mode.** CW → USB → LSB → AM → FM. In CW, PTT keys a plain carrier (a straight key).
-- **PWR.** 0 to −17 dB. In USB and LSB keep it at 0 dB (see Known limitations).
 - **WPM.** 5–40.
 - **SEND CQ.** Sends the CW message again.
-- **SH1106 / SSD1306.** Shifts the picture by the SH1106's two columns. Both types work either way, only 2 pixels apart.
 - **QO OFF / QO-100.** QO-100 tuning, see below.
 - **RX, TX** (QO-100 only). The receive and transmit offsets in kHz. K1 and K2 move the cursor over the 100 kHz to 10 Hz digits.
-
-The top line also shows the chip temperature that was read at the start of the last transmission (**K3:OK** while a field is
-edited).
 
 ### QO-100 tuning
 
@@ -173,7 +168,8 @@ settings live in sector `0x9000` (`nvs` partition). `esptool.py erase_region 0x9
 
 Build-time settings at the top of `firmware/src/main.c`:
 - `CW_MESSAGE`
-- the defaults for frequency, mode, WPM and display type
+- the defaults for frequency, mode and WPM
+- `OLED_SH1106`, the display type: 1 SH1106, 0 SSD1306 (either shows, only 2 pixels apart)
 - `XTAL_PPB`, the crystal correction, e.g. `+23000` if the carrier is 55 kHz low at 2400 MHz
 - the AM depth, the FM deviation, the SSB pilot carrier (`SSB_CARRIER`, off) and the SSB pause gate (`SSB_GATE`)
 - the thermal model (`THERMAL`, `TH_*`).
@@ -196,7 +192,7 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 | CW | the CQ call decodes; 15 and 20 WPM measured |
 | USB | tone 1.0 kHz above the carrier; other sideband below −34 dB |
 | LSB | tone 1.0 kHz below the carrier; other sideband −32 dB |
-| SSB carrier | USB, two tones (700 and 1900 Hz) for 2 s, then 2 s of silence: carrier −45 dBc (PEP) with the tones, −38 dBc in the pauses at PWR 0 dB and −42 dBc at −17 dB, at the dial frequency; with espdr-tx's 5 % pilot and no gate it was −19 and −10 dBc. Third-order IMD about −30 dBc |
+| SSB carrier | USB, two tones (700 and 1900 Hz) for 2 s, then 2 s of silence: carrier −45 dBc (PEP) with the tones, −38 dBc in the pauses, at the dial frequency; with espdr-tx's 5 % pilot and no gate it was −19 and −10 dBc. Third-order IMD about −30 dBc |
 | AM | sidebands −8 / −11.5 dBc at ±1 kHz (about 65 % modulation; the asymmetry is the gain control's phase shift) |
 | FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |
 | Timing | worst loop pass 21.3 µs of 25 µs with the display redrawing during USB; no overruns |
@@ -215,10 +211,10 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 - **Phase jumps.** About every 105 ms the carrier jumps by roughly 100° in phase for 0.5 ms. The image of esp32-sdr-trx shows
   the same jumps, so they come from the chip, not from this code.
 - **Spurious lines.** Some lines 4–6 kHz below the carrier sit about 30 dB down, also in plain CW.
-- **SSB and PWR.** On this board the gain codes span only 13–15 dB, and the AGC holds the speech peaks about 6 dB under the
-  strongest code. Quiet parts of the envelope cannot go lower, so the transmitter switches the tone off in pauses (`SSB_GATE`).
-  Lower PWR settings push the speech peaks down to the weakest code: below about −6 dB, USB and LSB lose their envelope and
-  keep only the phase. Keep PWR at 0 dB in SSB and set the level with an attenuator or the amplifier.
+- **No power setting.** On this board the gain codes span only 13–15 dB, and the AGC holds the speech peaks about 6 dB under
+  the strongest code. Quiet parts of the envelope cannot go lower, so the transmitter switches the tone off in pauses
+  (`SSB_GATE`). A lower level would push the speech peaks down to the weakest code, where USB and LSB lose their envelope and
+  keep only the phase, so the transmitter always runs at full level. Set the power with an attenuator or the amplifier.
 - **The PLL's quantisation noise.** It leaves a pedestal around the carrier; esp32-sdr-trx's transmitter guide gives the
   numbers.
 

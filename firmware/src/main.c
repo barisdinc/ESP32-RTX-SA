@@ -5,8 +5,8 @@
  *   PTT released     receives the selected mode (rx.c): USB, LSB, CW, AM or FM, audio as PWM on RX_AUDIO_GPIO
  *   PTT low          transmits in the selected mode: USB, LSB, AM or FM voice from the microphone on MIC_GPIO, or in CW a carrier
  *                    for as long as PTT is held (a straight key)
- *   front panel      display, encoder and buttons (panel.c): frequency, mode, level, CW speed, display type, QO-100, and
- *                    SEND CQ, which sends CW_MESSAGE in Morse
+ *   front panel      display, encoder and buttons (panel.c): frequency, mode, CW speed, QO-100, and SEND CQ, which sends
+ *                    CW_MESSAGE in Morse. The transmitter always runs at full level (an amplifier or attenuator sets the power)
  *   QO-100 tuning    (a setting) PTT held sends QO_SEND_TICKS of carrier, then listens for QO_LISTEN_TICKS, and again: the
  *                    satellite's return of each send arrives about 250 ms after it. Transmits at dial + tx_off_hz and receives at
  *                    dial + rx_off_hz (the downlink converted to 2.4 GHz by an LNB with an 8089.5 MHz LO, its error in rx_off_hz)
@@ -45,11 +45,12 @@
 
 #define CW_MESSAGE "CQ CQ CQ DE TANET-777 TANET-777 KN"
 
+#define OLED_SH1106 1 /* display: 1 SH1106 (1.3 inch modules), 0 SSD1306 (0.96 inch); either shows, only 2 pixels apart */
+
 /* The settings until the first save from the panel (settings.c keeps them in the flash). */
 #define DEFAULT_HZ 2400277000u
 #define DEFAULT_MODE MODE_USB
 #define DEFAULT_WPM 15
-#define DEFAULT_SH1106 1 /* 1: SH1106 (1.3 inch modules), 0: SSD1306 (0.96 inch); also selectable on the panel */
 
 #define XTAL_PPB 0 /* crystal correction in parts per billion, e.g. -5400 for -5.4 ppm (espdr-tx --ppm) */
 
@@ -59,7 +60,7 @@
 
 #define SSB_CARRIER 0.0f /* the carrier's share of the peak envelope in USB and LSB (espdr-tx's default: 0.05) */
 /* SSB pauses: the weakest gain code is only 13-15 dB under the strongest, so a quiet envelope cannot go lower and leaves a carrier.
- * The tone is switched off once the envelope (before PWR) stays under that code for GATE_TICKS, and on again when it rises. */
+ * The tone is switched off once the envelope stays under that code for GATE_TICKS, and on again when it rises. */
 #define SSB_GATE 1 /* 0 = off */
 #define GATE_TICKS 800u /* 20 ms */
 #define AM_DEPTH 1.6f      /* the AGC holds the speech peaks near 0.5: about 80 % modulation */
@@ -426,11 +427,6 @@ static void input_pin(unsigned gpio)
     REG(PERIPHS_IO_MUX_GPIO0_U + 4 * gpio) = (PIN_FUNC_GPIO << MCU_SEL_S) | FUN_IE | FUN_PU;
 }
 
-/* Power ratio of the output level setting, 0 .. -17 dB. */
-static const float level_ratio[ATTEN_MAX_DB + 1] = {1.000000f, 0.794328f, 0.630957f, 0.501187f, 0.398107f, 0.316228f,
-                                                    0.251189f, 0.199526f, 0.158489f, 0.125893f, 0.100000f, 0.079433f,
-                                                    0.063096f, 0.050119f, 0.039811f, 0.031623f, 0.025119f, 0.019953f};
-
 /* Gain code of a CW element at `ticks` from its nearest edge: a RAMP_TICKS rise and fall. */
 static unsigned cw_gain(unsigned full, uint32_t ticks)
 {
@@ -451,14 +447,12 @@ static uint32_t listen_ticks; /* QO-100 tuning: listening left before the next s
 /* The frequency to program for `hz`, with XTAL_PPB; float, because it also runs while receiving (no 64-bit helpers there). */
 static uint32_t corrected(uint32_t hz) { return hz + (int32_t)((float)hz * (XTAL_PPB * 1e-9f)); }
 
-static int temperature_c(void) { return THERMAL ? (int)(th.start_c + 0.5f) : -1000; }
-
 /* Core 0, between the decimator's blocks, at TICK_HZ: PTT and the panel. Anything the receiver cannot do on the fly stops it. */
 static void rx_tick(void)
 {
     uint32_t in = REG(GPIO_IN_REG);
     button_poll(&ptt, in);
-    unsigned ev = panel_tick(in, PANEL_RX, temperature_c());
+    unsigned ev = panel_tick(in, PANEL_RX);
     /* A confirmed change is saved, and the receiver restarts with it (the mode filter is designed outside a run). */
     bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(rx_hz()) - rx_lo_hz), settings.mode);
     save_pending |= (ev & PANEL_SAVE) != 0;
@@ -491,12 +485,12 @@ static void receive(void)
 void app_main(void)
 {
     static const struct settings defaults = {
-        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .atten_db = 0, .wpm = DEFAULT_WPM, .sh1106 = DEFAULT_SH1106};
+        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM};
     platform_init();
     settings_load(&defaults);
     radio_init();
     input_pin(PTT_GPIO);
-    panel_init();
+    panel_init(OLED_SH1106);
     rx_init();
     start_core1(); /* core1_main() in capture.c: core 1's half of every receive run */
     mic_init();
@@ -549,7 +543,7 @@ void app_main(void)
             audio_phase = 0;
             audio_sample();
         }
-        unsigned ev = panel_tick(in, state == CQ ? PANEL_CQ : PANEL_TX, temperature_c());
+        unsigned ev = panel_tick(in, state == CQ ? PANEL_CQ : PANEL_TX);
         if (ev & PANEL_TUNE)
             set_frequency(tx_hz());
         if (ev & PANEL_SAVE)
@@ -568,8 +562,7 @@ void app_main(void)
             gate_quiet = 0;
         }
 
-        float level = level_ratio[settings.atten_db];
-        unsigned full = gain_code(level);
+        const unsigned full = TX_GAIN_STRONGEST;
         switch (state) {
         case IDLE: /* receive() at the top of the loop; the settings are saved there */
             break;
@@ -628,7 +621,7 @@ void app_main(void)
                     float x = audio.xa[0] + (audio.xa[1] - audio.xa[0]) * t;
                     float e = (1 + AM_DEPTH * x) * (1 / (1 + AM_DEPTH));
                     e = e < 0.02f ? 0.02f : e;
-                    emit(gain_code(e * e * level), 0);
+                    emit(gain_code(e * e), 0);
                 } else if (settings.mode == MODE_FM) {
                     float f = (audio.xa[0] + (audio.xa[1] - audio.xa[0]) * t) * FM_Q4;
                     emit(full, (int32_t)(f + (f < 0 ? -0.5f : 0.5f)));
@@ -654,7 +647,7 @@ void app_main(void)
                         }
                     }
                     emit(gain_prev, (int32_t)(f + (f < 0 ? -0.5f : 0.5f))); /* the gain path one update later, as espdr-tx */
-                    gain_prev = gain_code(z2 * level);
+                    gain_prev = gain_code(z2);
                 }
             }
             break;
