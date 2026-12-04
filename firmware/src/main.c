@@ -3,13 +3,16 @@
  *
  *   at every reset   receives
  *   PTT released     receives the selected mode (rx.c): USB, LSB, CW, AM or FM, audio as PWM on RX_AUDIO_GPIO
- *   PTT low          transmits in the selected mode: USB, LSB, AM or FM voice from the microphone on MIC_GPIO, or in CW a carrier
- *                    for as long as PTT is held (a straight key)
- *   front panel      display, encoder and buttons (panel.c): frequency, mode, CW speed, QO-100, and SEND CQ, which sends
- *                    CW_MESSAGE in Morse. The transmitter always runs at full level (an amplifier or attenuator sets the power)
+ *   PTT low          transmits in the selected mode: USB, LSB, AM or FM voice from the microphone on MIC_GPIO, or in CW and CW-P a
+ *                    carrier for as long as PTT is held (a straight key)
+ *   paddle           in CW-P, DOT_GPIO and DASH_GPIO key an iambic keyer at the CW speed; the radio receives again after a word
+ *                    gap without a paddle
+ *   front panel      display, encoder and buttons (panel.c): frequency, mode, CW speed, QO-100 and the TX equaliser.
+ *                    The transmitter always runs at full level (an amplifier or attenuator sets the power)
  *   QO-100 tuning    (a setting) PTT held sends QO_SEND_TICKS of carrier, then listens for QO_LISTEN_TICKS, and again: the
- *                    satellite's return of each send arrives about 250 ms after it. Transmits at dial + tx_off_hz and receives at
- *                    dial + rx_off_hz (the downlink converted to 2.4 GHz by an LNB with an 8089.5 MHz LO, its error in rx_off_hz)
+ *                    satellite's return of each send arrives about 250 ms after it
+ *   offsets          in every mode the radio transmits at dial + tx_off_hz and receives at dial + rx_off_hz (e.g. the error of an
+ *                    LNB with an 8089.5 MHz LO that converts the QO-100 downlink to 2.4 GHz, in rx_off_hz)
  *
  * Transmitting, the carrier is the ESP32-S3's own PHY test tone, steered 40 000 times a second in frequency (the low byte of the PLL
  * word) and in level (the gain code): polar modulation, as found and measured in esp32-sdr-trx by Jochen Hammes (jochenhammes), on
@@ -43,8 +46,6 @@
 
 /* ---- configuration ------------------------------------------------------------------------------------------------- */
 
-#define CW_MESSAGE "CQ CQ CQ DE TANET-777 TANET-777 KN"
-
 #define OLED_SH1106 1 /* display: 1 SH1106 (1.3 inch modules), 0 SSD1306 (0.96 inch); either shows, only 2 pixels apart */
 
 /* The settings until the first save from the panel (settings.c keeps them in the flash). */
@@ -57,6 +58,8 @@
 #define MIC_GPIO 1 /* ADC1 channel 0 */
 #define MIC_CHANNEL 0
 #define PTT_GPIO 4
+#define DOT_GPIO 10  /* CW-P paddle: dot contact to GND */
+#define DASH_GPIO 11 /* CW-P paddle: dash contact to GND */
 
 #define SSB_CARRIER 0.0f /* the carrier's share of the peak envelope in USB and LSB (espdr-tx's default: 0.05) */
 /* SSB pauses: the weakest gain code is only 13-15 dB under the strongest, so a quiet envelope cannot go lower and leaves a carrier.
@@ -90,6 +93,7 @@
 #define RAMP_TICKS 200u                            /* 5 ms rise and fall of a CW element */
 #define LEAD_TICKS 800u                            /* 20 ms of plain carrier before the voice, as espdr-tx */
 #define DEBOUNCE_TICKS 800u                        /* 20 ms */
+#define PADDLE_DEBOUNCE_TICKS 200u                 /* 5 ms */
 #define RETRY_TICKS TICK_HZ                        /* retune after a failed tune once a second */
 #define QO_SEND_TICKS (TICK_HZ / 5)                /* QO-100 tuning: 200 ms of carrier, over before its return (~250 ms) starts */
 #define QO_LISTEN_TICKS (TICK_HZ * 4 / 5)          /* then 800 ms of listening */
@@ -101,8 +105,8 @@
 /* ---- frequency ----------------------------------------------------------------------------------------------------- */
 
 /* Where the radio transmits and receives: the dial, moved by the offsets in QO-100 mode. */
-static uint32_t tx_hz(void) { return settings.dial_hz + (settings.qo100 ? settings.tx_off_hz : 0); }
-static uint32_t rx_hz(void) { return settings.dial_hz + (settings.qo100 ? settings.rx_off_hz : 0); }
+static uint32_t tx_hz(void) { return settings.dial_hz + settings.tx_off_hz; }
+static uint32_t rx_hz(void) { return settings.dial_hz + settings.rx_off_hz; }
 
 static uint32_t word;
 static int32_t static_q16; /* dial frequency minus the PLL word, in word steps, Q16 */
@@ -164,15 +168,15 @@ struct button {
     bool down;
 };
 
-/* Debounced: down follows the pin (low) after DEBOUNCE_TICKS. */
-static void button_poll(struct button *b, uint32_t in)
+/* Debounced: down follows the pin (low) after `debounce` ticks. */
+static void button_poll(struct button *b, uint32_t in, unsigned debounce)
 {
     bool low = !(in & (1u << b->gpio));
     if (low == b->down) {
         b->count = 0;
         return;
     }
-    if (++b->count >= DEBOUNCE_TICKS) {
+    if (++b->count >= debounce) {
         b->count = 0;
         b->down = low;
     }
@@ -369,44 +373,6 @@ static unsigned gain_code(float level2)
     return TX_GAIN_STRONGEST + lo;
 }
 
-/* ---- CW ------------------------------------------------------------------------------------------------------------ */
-
-static const char *const morse_letters[26] = {".-",   "-...", "-.-.", "-..",  ".",   "..-.", "--.",  "....", "..",
-                                              ".---", "-.-",  ".-..", "--",   "-.",  "---",  ".--.", "--.-", ".-.",
-                                              "...",  "-",    "..-",  "...-", ".--", "-..-", "-.--", "--.."};
-static const char *const morse_digits[10] = {"-----", ".----", "..---", "...--", "....-", ".....", "-....", "--...", "---..", "----."};
-
-static const char *morse(char c)
-{
-    if (c >= 'A' && c <= 'Z')
-        return morse_letters[c - 'A'];
-    if (c >= '0' && c <= '9')
-        return morse_digits[c - '0'];
-    if (c == '-')
-        return "-....-";
-    if (c == '/')
-        return "-..-.";
-    return 0;
-}
-
-/* The message as elements: bit 7 key down, bits 0..6 length in dots. */
-static uint8_t cw_elements[512];
-static unsigned cw_count;
-
-static void cw_build(void)
-{
-    for (const char *p = CW_MESSAGE; *p && cw_count < sizeof(cw_elements) - 16; p++) {
-        if (*p == ' ') {
-            cw_elements[cw_count++] = 4; /* 3 after the letter + 4 = a word gap of 7 */
-            continue;
-        }
-        for (const char *s = morse(*p); s && *s; s++) {
-            cw_elements[cw_count++] = 0x80 | (*s == '-' ? 3 : 1);
-            cw_elements[cw_count++] = s[1] ? 1 : 3;
-        }
-    }
-}
-
 /* ---- thermal drift ------------------------------------------------------------------------------------------------- */
 
 #define THERMAL_TICKS 400u /* the correction is recomputed every 10 ms */
@@ -487,14 +453,23 @@ static unsigned cw_gain(unsigned full, uint32_t ticks)
     return full + (TX_GAIN_WEAKEST - full) * (RAMP_TICKS - ticks) / RAMP_TICKS;
 }
 
-enum state { IDLE, CQ, TX }; /* IDLE: receiving */
+enum state { IDLE, KEYER, TX }; /* IDLE: receiving; KEYER: CW-P from the paddle */
+
+/* CW and CW-P transmit a plain carrier with PTT, as does QO-100 tuning in every mode. */
+static bool carrier_mode(void) { return settings.mode == MODE_CW || settings.mode == MODE_CWP || settings.qo100; }
+
+/* The receiver's mode: CW-P is received as CW. */
+static unsigned rx_mode(void) { return settings.mode == MODE_CWP ? MODE_CW : settings.mode; }
 
 /* ---- receiver ------------------------------------------------------------------------------------------------------ */
 
-static struct button ptt = {.gpio = PTT_GPIO};
-static bool save_pending, cq_pending;
+static struct button ptt = {.gpio = PTT_GPIO}, dot = {.gpio = DOT_GPIO}, dash = {.gpio = DASH_GPIO};
+static bool save_pending;
 static uint32_t rx_lo_hz;
 static uint32_t listen_ticks; /* QO-100 tuning: listening left before the next send while PTT is held; 0: no limit */
+
+/* A paddle contact is closed in CW-P. */
+static bool paddle(void) { return settings.mode == MODE_CWP && (dot.down || dash.down); }
 
 /* The frequency to program for `hz`, with XTAL_PPB; float, because it also runs while receiving (no 64-bit helpers there). */
 static uint32_t corrected(uint32_t hz) { return hz + (int32_t)((float)hz * (XTAL_PPB * 1e-9f)); }
@@ -503,28 +478,29 @@ static uint32_t corrected(uint32_t hz) { return hz + (int32_t)((float)hz * (XTAL
 static void rx_tick(void)
 {
     uint32_t in = REG(GPIO_IN_REG);
-    button_poll(&ptt, in);
+    button_poll(&ptt, in, DEBOUNCE_TICKS);
+    button_poll(&dot, in, PADDLE_DEBOUNCE_TICKS);
+    button_poll(&dash, in, PADDLE_DEBOUNCE_TICKS);
     unsigned ev = panel_tick(in, PANEL_RX);
     /* A confirmed change is saved, and the receiver restarts with it (the mode filter is designed outside a run). */
-    bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(rx_hz()) - rx_lo_hz), settings.mode);
+    bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(rx_hz()) - rx_lo_hz), rx_mode());
     save_pending |= (ev & PANEL_SAVE) != 0;
-    cq_pending |= (ev & PANEL_SEND_CQ) != 0;
     if (listen_ticks) {
         if (!ptt.down)
             listen_ticks = 0; /* released: receive on */
         else
             listen_ticks--; /* at 0 the next send starts */
     }
-    if ((ptt.down && !listen_ticks) || save_pending || cq_pending || retune)
+    if ((ptt.down && !listen_ticks) || paddle() || save_pending || retune)
         rx_stop();
 }
 
-/* Receives until PTT (in QO-100 tuning: the end of the listening), SEND CQ, a save or a retune outside the passband; the LO sits
+/* Receives until PTT (in QO-100 tuning: the end of the listening), a paddle in CW-P, a save or a retune outside the passband; the LO sits
  * RX_LO_OFFSET_HZ below the receive frequency. */
 static void receive(void)
 {
     uint32_t want = corrected(rx_hz());
-    if (!radio_beacon_receive(want - RX_LO_OFFSET_HZ, &rx_lo_hz) || !rx_tune((int32_t)(want - rx_lo_hz), settings.mode)) {
+    if (!radio_beacon_receive(want - RX_LO_OFFSET_HZ, &rx_lo_hz) || !rx_tune((int32_t)(want - rx_lo_hz), rx_mode())) {
         for (unsigned i = 0; i < TICK_HZ / 100; i++) { /* the PLL did not lock: 10 ms of panel and PTT, then again */
             delay_us(TICK_CYCLES / (CPU_HZ / 1000000));
             rx_tick();
@@ -542,17 +518,23 @@ void app_main(void)
     settings_load(&defaults);
     radio_init();
     input_pin(PTT_GPIO);
+    input_pin(DOT_GPIO);
+    input_pin(DASH_GPIO);
     panel_init(OLED_SH1106);
     rx_init();
     start_core1(); /* core1_main() in capture.c: core 1's half of every receive run */
     mic_init();
-    cw_build();
     set_frequency(tx_hz());
     thermal_start();
 
     enum state state = IDLE;
-    unsigned cw_index = 0, audio_phase = 0, gain_prev = TX_GAIN_WEAKEST, fade = 0;
-    uint32_t element_ticks = 0, element_length = 0, dot_ticks = TICK_HZ * 12u / 10u / settings.wpm, tx_ticks = 0, retry = 0;
+    unsigned audio_phase = 0, gain_prev = TX_GAIN_WEAKEST, fade = 0;
+    uint32_t tx_ticks = 0, retry = 0;
+    struct {
+        bool mark;           /* sending a dot or a dash (else the gap after it, or waiting) */
+        uint8_t last, memo;  /* the last element and one remembered from the other paddle: 1 dot, 2 dash, 0 none */
+        uint32_t ticks, length, idle, dot;
+    } k = {0};
     uint32_t next = cpu_cycles();
     for (;;) {
         if (state == IDLE) {
@@ -560,7 +542,7 @@ void app_main(void)
                 save_pending = false;
                 settings_save();
             }
-            if ((!ptt.down || listen_ticks) && !cq_pending)
+            if ((!ptt.down || listen_ticks) && !paddle())
                 receive();
             if (ptt.down && !listen_ticks) {
                 state = TX;
@@ -568,13 +550,13 @@ void app_main(void)
                 fade = 0;
                 gated = false;
                 gate_quiet = 0;
-            } else if (cq_pending) {
-                state = CQ;
-                cw_index = 0;
-                element_ticks = element_length = 0;
-                dot_ticks = TICK_HZ * 12u / 10u / settings.wpm;
+            } else if (paddle()) {
+                state = KEYER;
+                k.mark = false;
+                k.memo = 0;
+                k.ticks = k.length = k.idle = 0;
+                k.dot = TICK_HZ * 12u / 10u / settings.wpm; /* PARIS: a dot is 1.2 s / WPM */
             }
-            cq_pending = false;
             if (state == IDLE)
                 continue;
             tuned = false; /* the receiver had the PLL */
@@ -590,12 +572,14 @@ void app_main(void)
             next = cpu_cycles(); /* after a retune or a save: do not try to catch up */
 
         uint32_t in = REG(GPIO_IN_REG);
-        button_poll(&ptt, in);
+        button_poll(&ptt, in, DEBOUNCE_TICKS);
+        button_poll(&dot, in, PADDLE_DEBOUNCE_TICKS);
+        button_poll(&dash, in, PADDLE_DEBOUNCE_TICKS);
         if (++audio_phase == AUDIO_DIV) {
             audio_phase = 0;
             audio_sample();
         }
-        unsigned ev = panel_tick(in, state == CQ ? PANEL_CQ : PANEL_TX);
+        unsigned ev = panel_tick(in, PANEL_TX);
         if (ev & PANEL_TUNE)
             set_frequency(tx_hz());
         if (ev & PANEL_SAVE)
@@ -605,7 +589,7 @@ void app_main(void)
             set_frequency(tx_hz());
         }
 
-        if (ptt.down && state != TX) { /* PTT ends a CQ call */
+        if (ptt.down && state != TX) { /* PTT takes over from the keyer */
             key(false);
             state = TX;
             tx_ticks = 0;
@@ -618,30 +602,46 @@ void app_main(void)
         switch (state) {
         case IDLE: /* receive() at the top of the loop; the settings are saved there */
             break;
-        case CQ:
+        case KEYER: /* iambic A with an element memory: a dot or dash, a one-dot gap, then the next from the paddles */
             thermal_tick();
-            if (element_ticks >= element_length) { /* next element */
+            if (k.ticks >= k.length) {
                 key(false);
-                if (cw_index >= cw_count) {
-                    state = IDLE;
-                    break;
+                if (k.mark) { /* the gap after the element */
+                    k.mark = false;
+                    k.ticks = 0;
+                    k.length = k.dot;
+                } else {
+                    uint8_t next = k.memo                     ? k.memo
+                                   : dot.down && dash.down    ? (uint8_t)(3 - k.last) /* squeezed: alternate */
+                                   : dot.down                 ? 1
+                                   : dash.down                ? 2
+                                                              : 0;
+                    k.memo = 0;
+                    if (next) {
+                        k.mark = true;
+                        k.last = next;
+                        k.ticks = k.idle = 0;
+                        k.length = (next == 2 ? 3 : 1) * k.dot;
+                        if (tuned)
+                            key(true);
+                    } else if (++k.idle >= 7 * k.dot) { /* a word gap without a paddle: receive */
+                        state = IDLE;
+                        break;
+                    }
                 }
-                uint8_t e = cw_elements[cw_index++];
-                element_ticks = 0;
-                element_length = (e & 0x7F) * dot_ticks;
-                if ((e & 0x80) && tuned)
-                    key(true);
             }
+            if (k.mark && !k.memo && (k.last == 1 ? dash.down : dot.down))
+                k.memo = (uint8_t)(3 - k.last); /* the other paddle during an element: sent after it */
             if (keyed) {
-                uint32_t edge = element_ticks < element_length - element_ticks ? element_ticks : element_length - element_ticks;
+                uint32_t edge = k.ticks < k.length - k.ticks ? k.ticks : k.length - k.ticks;
                 emit(cw_gain(full, edge), 0);
             }
-            element_ticks++;
+            k.ticks++;
             break;
         case TX:
             thermal_tick();
             if (!ptt.down || (settings.qo100 && tx_ticks >= QO_SEND_TICKS)) {
-                if ((settings.mode == MODE_CW || settings.qo100) && keyed && fade < RAMP_TICKS) { /* key up: the falling edge first */
+                if (carrier_mode() && keyed && fade < RAMP_TICKS) { /* key up: the falling edge first */
                     emit(cw_gain(full, RAMP_TICKS - ++fade), 0);
                     break;
                 }
@@ -659,7 +659,7 @@ void app_main(void)
             if (!keyed && !gated)
                 break;
             tx_ticks++;
-            if (settings.mode == MODE_CW || settings.qo100) { /* QO-100 tuning sends a plain carrier in every mode */
+            if (carrier_mode()) {
                 emit(cw_gain(full, tx_ticks), 0);
                 break;
             }

@@ -7,7 +7,7 @@
 #include "esp_rom_spiflash.h"
 
 #define SECTOR_ADDRESS 0x9000u /* the first sector of the `nvs` partition of the partition table in flash/ */
-#define MAGIC 0x34585452u      /* "RTX4": RTX3 records had no equaliser, RTX2 also had the output level and the display type */
+#define MAGIC 0x35585452u      /* "RTX5": RTX4 had no CW-P mode, RTX3 no equaliser, RTX2 an output level and a display type */
 
 struct record {
     uint32_t magic;

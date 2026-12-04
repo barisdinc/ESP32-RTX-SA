@@ -4,16 +4,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum rtx_mode { MODE_CW, MODE_USB, MODE_LSB, MODE_AM, MODE_FM, MODE_COUNT };
+enum rtx_mode { MODE_CW, MODE_CWP, MODE_USB, MODE_LSB, MODE_AM, MODE_FM, MODE_COUNT }; /* CWP: CW from the paddle */
 
 struct settings {
     uint32_t dial_hz;
     uint8_t mode;     /* enum rtx_mode */
     uint8_t wpm;      /* CW speed */
-    uint8_t qo100;    /* 1: QO-100 tuning: the screen shows the downlink, the offsets apply, PTT alternates short sends and listening */
+    uint8_t qo100;    /* 1: QO-100 tuning: the screen shows the downlink, PTT alternates short sends and listening */
     uint8_t eq[3];    /* transmit equaliser: LOW, MID, HIGH, 1 .. EQ_MAX, EQ_FLAT is flat, each step 3 dB */
-    int32_t rx_off_hz; /* QO-100: receive at dial + rx_off_hz (the IF of the converted downlink; corrects the LNB's error) */
-    int32_t tx_off_hz; /* QO-100: transmit at dial + tx_off_hz */
+    int32_t rx_off_hz; /* receive at dial + rx_off_hz (in every mode; e.g. corrects an LNB's error) */
+    int32_t tx_off_hz; /* transmit at dial + tx_off_hz (in every mode) */
 };
 
 #define DIAL_MIN_HZ 2320000000u /* the 13 cm band as far as the transmitter reaches (TX_MIN_HZ); the band itself starts at 2300 MHz */

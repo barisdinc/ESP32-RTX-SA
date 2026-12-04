@@ -15,14 +15,14 @@
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
 
-enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_CQ, F_EQ, F_RXOFF, F_TXOFF, F_N, /* the main screen */
+enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_EQ, F_RXOFF, F_TXOFF, F_N, /* the main screen */
              F_EQ_BACK = F_N, F_LOW, F_MID, F_HIGH, F_ALL };       /* the equaliser screen */
 enum event { E_NONE, E_NEXT, E_PREV, E_OK, E_CANCEL };
 enum button_index { B_K1, B_K2, B_K3, B_SW, B_N };
 
-static const char *const mode_names[MODE_COUNT] = {"CW", "USB", "LSB", "AM", "FM"};
+static const char *const mode_names[MODE_COUNT] = {"CW", "CW-P", "USB", "LSB", "AM", "FM"};
 static const uint32_t digit_hz[] = {10000000, 1000000, 100000, 10000, 1000, 100, 10}; /* the frequency cursor positions */
-static const uint8_t digit_char[] = {2, 3, 5, 6, 7, 9, 10};                           /* ... and their characters in "2400.277.00" */
+static const uint8_t digit_char[] = {2, 3, 0, 1, 2, 4, 5}; /* ... their characters in "2400" (the first two) and "277.00" */
 #define DIGITS (sizeof(digit_hz) / sizeof(digit_hz[0]))
 static const uint32_t off_hz[] = {100000, 10000, 1000, 100, 10}; /* the offset cursor positions ... */
 static const uint8_t off_char[] = {3, 4, 5, 7, 8};               /* ... and their characters in "RX+123.45" (kHz) */
@@ -34,7 +34,7 @@ struct button {
     uint32_t count, held;
 };
 
-#define PARTS 6u /* the screen is drawn in this many parts, one a tick */
+#define PARTS 41u /* the main screen is drawn in this many parts, one a tick (P_COUNT below) */
 
 static struct {
     bool edit, dirty, eq_screen;
@@ -107,13 +107,11 @@ static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; 
 
 static bool offset_field(unsigned f) { return f == F_RXOFF || f == F_TXOFF; }
 
-/* The next field of the screen in direction d (+-1) that is shown: the offsets only in QO-100 mode. */
+/* The next field of the screen in direction d (+-1). */
 static void select_next(int d)
 {
     int lo = ui.eq_screen ? F_EQ_BACK : 0, n = ui.eq_screen ? F_ALL - F_EQ_BACK : F_N;
-    do
-        ui.sel = (uint8_t)(lo + ((int)ui.sel - lo + d + n) % n);
-    while (offset_field(ui.sel) && !settings.qo100);
+    ui.sel = (uint8_t)(lo + ((int)ui.sel - lo + d + n) % n);
 }
 
 /* To the equaliser screen (its LOW band selected) or back to the main screen (EQ selected). */
@@ -172,8 +170,6 @@ static unsigned dispatch(enum event e)
     switch (e) {
     case E_OK:
         if (!ui.edit) {
-            if (ui.sel == F_CQ)
-                return PANEL_SEND_CQ;
             if (ui.sel == F_EQ || ui.sel == F_EQ_BACK) {
                 eq_screen(ui.sel == F_EQ);
                 return 0;
@@ -287,10 +283,10 @@ static void offset(unsigned x, const char *name, int32_t hz, enum field f)
     }
 }
 
-/* What the radio does, top right and twice the size: RX, or TX or CQ inverted. */
+/* What the radio does, top right and twice the size: RX, or TX inverted. */
 static void radio_state(void)
 {
-    oled_big(0, 104, ui.state == PANEL_TX ? "TX" : ui.state == PANEL_CQ ? "CQ" : "RX");
+    oled_big(0, 104, ui.state == PANEL_TX ? "TX" : "RX");
     if (ui.state != PANEL_RX) {
         oled_invert(0, 101, 128);
         oled_invert(1, 101, 128);
@@ -338,78 +334,95 @@ static void draw_eq(unsigned part, const struct settings *v)
 }
 
 /*
- *   USB                RX      mode and what the radio does, twice the size; TX or CQ inverted while sending
- *   2400.277.00                frequency, twice the size; the digit under the cursor inverted while edited
+ *   USB   2 7 7 . 0 0           the frequency's kHz and 10 Hz digits three times as wide and five times as tall (35 rows),
+ *   RX    2 7 7 . 0 0           against the right edge; at the left the mode, what the radio does (TX inverted) and the MHz
+ *         2 7 7 . 0 0           digits, small and on the big digits' baseline
+ *   2400  2 7 7 . 0 0
  *
- *   QO OFF           WPM 15    QO-100 tuning, CW speed
- *   SEND CQ              EQ   EQ opens the equaliser screen
- *   RX+000.00     TX+000.00    QO-100 only: receive and transmit offsets in kHz
+ *   QO OFF   WPM 15      EQ    QO-100 tuning, CW speed; EQ opens the equaliser screen
+ *   RX+000.00     TX+000.00    receive and transmit offsets in kHz (in every mode)
  *
- * In QO-100 mode the frequency shown is the downlink, 10489.777.00 for a dial of 2400.277.00.
- * One part a tick, so that no tick runs over.
+ * The digit under the frequency cursor is inverted while edited. In QO-100 mode the frequency shown is the downlink, 10489 and
+ * 777.00 for a dial of 2400.277.00. One part a tick, so that no tick runs over.
  */
+#define HUGE_X 3u                                 /* the kHz digits: three times as wide ... */
+#define HUGE_Y 5u                                 /* ... and five times as tall */
+#define HUGE_STEP (6 * HUGE_X)                    /* a digit and its gap */
+#define HUGE_LEFT (128 - 5 * HUGE_STEP - 2 * HUGE_X + HUGE_X) /* five digits and a point, the last gap off the edge */
+
+/* The frequency as shown: MHz ("2400", or "10489" in QO-100 mode) and the rest ("277.00"); made once a redraw (64-bit
+ * divisions are slow). */
+static char freq_mhz[8], freq_rest[8];
+
+static void freq_text(const struct settings *v, char *mhz, char *rest)
+{
+    uint64_t hz = v->dial_hz + (v->qo100 ? QO100_DOWNLINK_HZ : 0);
+    put_digits(mhz, (uint32_t)(hz / 1000000), hz >= 10000000000ull ? 5 : 4);
+    char *e = put_digits(rest, (uint32_t)(hz / 1000 % 1000), 3);
+    *e++ = '.';
+    put_digits(e, (uint32_t)(hz % 1000 / 10), 2);
+}
+
+/* The x of character c of the big text: five columns and a gap each, the point one column. */
+static unsigned huge_x(unsigned c) { return HUGE_LEFT + HUGE_STEP * c - (c > 3 ? 4 * HUGE_X : 0); }
+
+/* The main screen's parts, one a tick: each costs at most a few microseconds of the 25 us. */
+enum { P_TEXT, P_LEFT, P_MHZ, P_BIG = P_MHZ + 5, P_MARK = P_BIG + 6 * 5, P_ROW, P_RXOFF, P_TXOFF, P_COUNT };
+_Static_assert(PARTS == P_COUNT, "PARTS");
+
 static void draw(unsigned part)
 {
     const struct settings *v = ui.edit ? &ui.ed : &settings;
-    char s[16], *e;
+    char s[16], *m = freq_mhz, *r = freq_rest;
     if (ui.eq_screen) {
         draw_eq(part, v);
         return;
     }
-    switch (part) {
-    case 0:
-        oled_clear(0);
-        oled_clear(1);
-        big_field(0, 0, mode_names[v->mode], F_MODE);
-        radio_state();
-        break;
-    case 1: {
-        oled_clear(2);
-        oled_clear(3);
-        oled_clear(4);
-        uint64_t hz = v->dial_hz + (v->qo100 ? QO100_DOWNLINK_HZ : 0);
-        unsigned wide = hz >= 10000000000ull; /* five MHz digits: one character more, from the left edge */
-        e = put_digits(s, (uint32_t)(hz / 1000000), 4 + wide);
-        *e++ = '.';
-        e = put_digits(e, (uint32_t)(hz / 1000 % 1000), 3);
-        *e++ = '.';
-        put_digits(e, (uint32_t)(hz % 1000 / 10), 2);
-        unsigned at[13], x = wide ? 0 : 7;
-        for (unsigned n = 0; s[n]; n++) {
-            char c[2] = {s[n], 0};
-            at[n] = x;
-            x = oled_big(2, x, c);
+    if (part == P_TEXT) {
+        freq_text(v, m, r);
+    } else if (part == P_LEFT) { /* the left column */
+        for (unsigned p = 0; p < 5; p++)
+            oled_clear(p);
+        field(0, 0, mode_names[v->mode], F_MODE);
+        oled_text(1, 0, ui.state == PANEL_TX ? "TX" : "RX");
+        if (ui.state != PANEL_RX)
+            oled_invert(1, 0, 12);
+    } else if (part < P_BIG) { /* the MHz digits, small, on the big digits' baseline: one a part */
+        unsigned c = part - P_MHZ, d = 6 * c;
+        if (!m[c])
+            return;
+        char one[2] = {m[c], 0};
+        oled_scaled(7 * HUGE_Y - 7, d, one, 1, 1);
+        if (ui.sel == F_FREQ && ui.edit && ui.cur < 2 && c == digit_char[ui.cur] + (unsigned)(m[4] != 0)) {
+            oled_invert(3, d ? d - 1 : 0, d + 5);
+            oled_invert(4, d ? d - 1 : 0, d + 5);
         }
+    } else if (part < P_MARK) { /* the big digits: one column a part */
+        unsigned c = (part - P_BIG) / 5, k = (part - P_BIG) % 5;
+        if (r[c] == '.' && k != 1)
+            return;
+        oled_scaled_column(0, huge_x(c) + (r[c] == '.' ? 0 : k * HUGE_X), r[c], k, HUGE_X, HUGE_Y);
+    } else if (part == P_MARK) {
         if (ui.sel == F_FREQ) {
-            oled_line(4, at[0], x - 2, 0x02);
-            if (ui.edit) {
-                unsigned d = at[digit_char[ui.cur] + wide];
-                oled_invert(2, d - 1, d + 11);
-                oled_invert(3, d - 1, d + 11);
+            oled_line(4, 0, 128, 0x40);
+            if (ui.edit && ui.cur >= 2) {
+                unsigned dx = huge_x(digit_char[ui.cur]);
+                for (unsigned p = 0; p < 5; p++)
+                    oled_invert(p, dx - 1, dx + 5 * HUGE_X + 1);
             }
         }
-        break;
-    }
-    case 2:
+    } else if (part == P_ROW) {
         oled_clear(5);
+        oled_clear(6);
         field(5, 0, v->qo100 ? "QO-100" : "QO OFF", F_QO);
         put_digits(put_text(s, "WPM "), v->wpm, 2);
-        field(5, 92, s, F_WPM);
-        break;
-    case 3:
-        oled_clear(6);
-        field(6, 0, "SEND CQ", F_CQ);
-        field(6, 116, "EQ", F_EQ);
-        break;
-    case 4:
+        field(5, 54, s, F_WPM);
+        field(5, 116, "EQ", F_EQ);
+    } else if (part == P_RXOFF) {
         oled_clear(7);
-        if (v->qo100)
-            offset(0, "RX", v->rx_off_hz, F_RXOFF);
-        break;
-    case 5:
-        if (v->qo100)
-            offset(72, "TX", v->tx_off_hz, F_TXOFF);
-        break;
+        offset(0, "RX", v->rx_off_hz, F_RXOFF);
+    } else if (part == P_TXOFF) {
+        offset(72, "TX", v->tx_off_hz, F_TXOFF);
     }
 }
 
