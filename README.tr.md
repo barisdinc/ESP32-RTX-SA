@@ -61,9 +61,10 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 | Modlar | CW (panelden CQ çağrısı, ayrıca PTT ile düz anahtar), USB, LSB, AM, FM (dar, ±2.5 kHz) |
 | Güç | her zaman çipin tam seviyesi; gücü bir zayıflatıcı ya da amfi ayarlar (bkz. Bilinen sınırlamalar) |
 | CW | 5–40 WPM, 5 ms yükselme/düşme; mesaj derleme sırasında belirlenir |
+| TX ekolayzeri | LOW (500 Hz'de raf), MID (1.2 kHz'de tepe), HIGH (2 kHz'de raf), seviye 1–10: 5 düz, adım 3 dB (−12 ile +15 dB) |
 | Ekran | 128×64 OLED, **SH1106 (1.3") veya SSD1306 (0.96")**, derlemede seçilir (`OLED_SH1106`); I2C adresi 0x3C veya 0x3D otomatik bulunur |
 | Kontroller | butonlu EC11 enkoder, K1 K2 K3, PTT; kullanım [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) ile aynı |
-| Ayarlar | frekans, mod, WPM, QO-100 modu ve ofsetleri flash'ta saklanır |
+| Ayarlar | frekans, mod, WPM, ekolayzer, QO-100 modu ve ofsetleri flash'ta saklanır |
 | QO-100 ayarı | ekranda downlink görünür (frekans + 8089.5 MHz); ±999.99 kHz RX ve TX ofsetleri; PTT 200 ms taşıyıcı gönderir, 800 ms dinler, tekrar eder |
 | Frekans kararlılığı | esp32-sdr-trx'in termal kayma düzeltmesi (çip üstü sıcaklık sensörü ve kristal modeli); kristal hatası derleme sırasında girilir |
 | Alıcı | USB, LSB, CW, AM, FM (havada yalnızca USB denendi); 250 ksps IQ, LO frekansın 50 kHz altında, AGC, GPIO 18'den PWM ses |
@@ -135,6 +136,8 @@ sağ üstte **CQ** yazar. PTT çağrıyı keser.
 - **Mod.** CW → USB → LSB → AM → FM. CW'de PTT düz taşıyıcıyı anahtarlar (düz anahtar gibi).
 - **WPM.** 5–40.
 - **SEND CQ.** CW mesajını tekrar gönderir.
+- **EQ.** K3 ekolayzer ekranını açar: **LOW**, **MID** ve **HIGH**, her biri 1–10 arası, bir çubukla. Mikrofonun sesini AGC'den
+  önce şekillendirir, toplam seviye değişmez. Üstteki **EQ** üzerinde K3 ya da K2'yi basılı tutmak ana ekrana döndürür.
 - **QO OFF / QO-100.** QO-100 ayar modu, aşağıya bakın.
 - **RX, TX** (yalnızca QO-100'de). kHz cinsinden alma ve gönderme ofsetleri. K1 ve K2 imleci 100 kHz ile 10 Hz haneleri arasında
   gezdirir.
@@ -195,6 +198,7 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 | CW | CQ çağrısı çözülüyor; 15 ve 20 WPM ölçüldü |
 | USB | ton taşıyıcının 1.0 kHz üstünde; karşı yan bant −34 dB'nin altında |
 | LSB | ton taşıyıcının 1.0 kHz altında; karşı yan bant −32 dB |
+| TX ekolayzeri | USB, mikrofon yerine beş eşit ton (500–2500 Hz), en güçlüye göre seviyeler: düz 0 / −1.5 / −2.5 / −4.0 / −5.9 dB; LOW 10, HIGH 1: 0 / −7.2 / −10.7 / −16.0 / −22.4 dB; MID 10, LOW ve HIGH 1: −14.6 / 0 / −3.1 / −14.3 / −22.6 dB |
 | SSB taşıyıcısı | USB, 2 s iki ton (700 ve 1900 Hz), ardından 2 s sessizlik: tonlarla taşıyıcı −45 dBc (PEP), aralarda ayarlı frekansta −38 dBc; espdr-tx'in %5'lik pilotuyla ve kapısız −19 ve −10 dBc idi. Üçüncü derece IMD yaklaşık −30 dBc |
 | AM | ±1 kHz'de yan bantlar −8 / −11.5 dBc (yaklaşık %65 modülasyon; asimetri kazanç kontrolünün faz kaymasından) |
 | FM | ±1, 2, 3, 4 kHz'de Bessel çizgileri ve sönmüş taşıyıcı: modülasyon indeksi 2.4, yani 2.4 kHz sapma |

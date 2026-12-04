@@ -15,7 +15,8 @@
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
 
-enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_CQ, F_RXOFF, F_TXOFF, F_N };
+enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_CQ, F_EQ, F_RXOFF, F_TXOFF, F_N, /* the main screen */
+             F_EQ_BACK = F_N, F_LOW, F_MID, F_HIGH, F_ALL };       /* the equaliser screen */
 enum event { E_NONE, E_NEXT, E_PREV, E_OK, E_CANCEL };
 enum button_index { B_K1, B_K2, B_K3, B_SW, B_N };
 
@@ -36,7 +37,7 @@ struct button {
 #define PARTS 6u /* the screen is drawn in this many parts, one a tick */
 
 static struct {
-    bool edit, dirty;
+    bool edit, dirty, eq_screen;
     uint8_t sel, cur, ocur; /* field, frequency cursor, offset cursor */
     struct settings ed; /* the values being edited */
     uint32_t old_hz;    /* the frequency before the edit, for a cancel */
@@ -106,12 +107,20 @@ static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; 
 
 static bool offset_field(unsigned f) { return f == F_RXOFF || f == F_TXOFF; }
 
-/* The next field in direction d that is shown: the offsets only in QO-100 mode. */
+/* The next field of the screen in direction d (+-1) that is shown: the offsets only in QO-100 mode. */
 static void select_next(int d)
 {
+    int lo = ui.eq_screen ? F_EQ_BACK : 0, n = ui.eq_screen ? F_ALL - F_EQ_BACK : F_N;
     do
-        ui.sel = (uint8_t)(((int)ui.sel + d % F_N + F_N) % F_N);
+        ui.sel = (uint8_t)(lo + ((int)ui.sel - lo + d + n) % n);
     while (offset_field(ui.sel) && !settings.qo100);
+}
+
+/* To the equaliser screen (its LOW band selected) or back to the main screen (EQ selected). */
+static void eq_screen(bool on)
+{
+    ui.eq_screen = on;
+    ui.sel = on ? F_LOW : F_EQ;
 }
 
 static unsigned edit_value(int d)
@@ -132,6 +141,11 @@ static unsigned edit_value(int d)
         return 0;
     case F_QO:
         e->qo100 ^= d & 1;
+        return 0;
+    case F_LOW:
+    case F_MID:
+    case F_HIGH:
+        e->eq[ui.sel - F_LOW] = (uint8_t)clamp(e->eq[ui.sel - F_LOW] + d, 1, EQ_MAX);
         return 0;
     case F_RXOFF:
     case F_TXOFF: {
@@ -160,6 +174,10 @@ static unsigned dispatch(enum event e)
         if (!ui.edit) {
             if (ui.sel == F_CQ)
                 return PANEL_SEND_CQ;
+            if (ui.sel == F_EQ || ui.sel == F_EQ_BACK) {
+                eq_screen(ui.sel == F_EQ);
+                return 0;
+            }
             ui.ed = settings;
             ui.old_hz = settings.dial_hz;
             ui.edit = true;
@@ -187,6 +205,8 @@ static unsigned dispatch(enum event e)
             return cancel();
         return 0;
     case E_CANCEL:
+        if (!ui.edit && ui.eq_screen)
+            eq_screen(false);
         return ui.edit ? cancel() : 0;
     case E_NONE:
         break;
@@ -267,12 +287,62 @@ static void offset(unsigned x, const char *name, int32_t hz, enum field f)
     }
 }
 
+/* What the radio does, top right and twice the size: RX, or TX or CQ inverted. */
+static void radio_state(void)
+{
+    oled_big(0, 104, ui.state == PANEL_TX ? "TX" : ui.state == PANEL_CQ ? "CQ" : "RX");
+    if (ui.state != PANEL_RX) {
+        oled_invert(0, 101, 128);
+        oled_invert(1, 101, 128);
+    }
+}
+
+/*
+ * The equaliser screen, everything twice the size:
+ *
+ *   EQ                 RX      K3 on EQ (or K2 held) returns to the main screen
+ *   LOW  ########--  8         one bar segment a level; the level inverted while edited
+ *   MID  #####-----  5
+ *   HIGH ###-------  3
+ */
+static void draw_eq(unsigned part, const struct settings *v)
+{
+    static const char *const names[3] = {"LOW", "MID", "HIGH"};
+    if (part == 0) {
+        oled_clear(0);
+        oled_clear(1);
+        big_field(0, 0, "EQ", F_EQ_BACK);
+        radio_state();
+        return;
+    }
+    if (part > 3)
+        return;
+    unsigned b = part - 1, page = 2 * part, level = v->eq[b];
+    oled_clear(page);
+    oled_clear(page + 1);
+    unsigned end = oled_big(page, 0, names[b]) - 2;
+    if (ui.sel == F_LOW + b && !ui.edit)
+        oled_line(page + 1, 0, end, 0x80);
+    for (unsigned i = 0; i < EQ_MAX; i++) { /* the bar: full segments up to the level, a dot line after it */
+        unsigned x = 52 + 5 * i;
+        oled_line(page, x, x + 4, i < level ? 0xF8 : 0);
+        oled_line(page + 1, x, x + 4, i < level ? 0x1F : 0x10);
+    }
+    char s[3] = {level >= 10 ? '1' : ' ', (char)('0' + level % 10), 0};
+    unsigned x = level >= 10 ? 104 : 116;
+    oled_big(page, x, s + (level < 10));
+    if (ui.sel == F_LOW + b && ui.edit) {
+        oled_invert(page, x - 1, 128);
+        oled_invert(page + 1, x - 1, 128);
+    }
+}
+
 /*
  *   USB                RX      mode and what the radio does, twice the size; TX or CQ inverted while sending
  *   2400.277.00                frequency, twice the size; the digit under the cursor inverted while edited
  *
  *   QO OFF           WPM 15    QO-100 tuning, CW speed
- *   SEND CQ
+ *   SEND CQ              EQ   EQ opens the equaliser screen
  *   RX+000.00     TX+000.00    QO-100 only: receive and transmit offsets in kHz
  *
  * In QO-100 mode the frequency shown is the downlink, 10489.777.00 for a dial of 2400.277.00.
@@ -282,16 +352,16 @@ static void draw(unsigned part)
 {
     const struct settings *v = ui.edit ? &ui.ed : &settings;
     char s[16], *e;
+    if (ui.eq_screen) {
+        draw_eq(part, v);
+        return;
+    }
     switch (part) {
     case 0:
         oled_clear(0);
         oled_clear(1);
         big_field(0, 0, mode_names[v->mode], F_MODE);
-        oled_big(0, 104, ui.state == PANEL_TX ? "TX" : ui.state == PANEL_CQ ? "CQ" : "RX");
-        if (ui.state != PANEL_RX) {
-            oled_invert(0, 101, 128);
-            oled_invert(1, 101, 128);
-        }
+        radio_state();
         break;
     case 1: {
         oled_clear(2);
@@ -329,6 +399,7 @@ static void draw(unsigned part)
     case 3:
         oled_clear(6);
         field(6, 0, "SEND CQ", F_CQ);
+        field(6, 116, "EQ", F_EQ);
         break;
     case 4:
         oled_clear(7);

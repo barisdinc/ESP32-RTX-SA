@@ -61,9 +61,10 @@ MAX9814 microphone module, buttons.</sub></p>
 | Modes | CW (CQ call from the panel, and PTT as a straight key), USB, LSB, AM, FM (narrow, ±2.5 kHz) |
 | Power | always the full level of the chip; an attenuator or the amplifier sets the power (see Known limitations) |
 | CW | 5–40 WPM, 5 ms rise and fall; the message is set at build time |
+| TX equaliser | LOW (shelf at 500 Hz), MID (peak at 1.2 kHz), HIGH (shelf at 2 kHz), levels 1–10: 5 is flat, 3 dB a step (−12 to +15 dB) |
 | Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, chosen at build time (`OLED_SH1106`); found at I2C address 0x3C or 0x3D |
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT; operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
-| Settings | frequency, mode, WPM, QO-100 mode and its offsets are kept in the flash |
+| Settings | frequency, mode, WPM, equaliser, QO-100 mode and its offsets are kept in the flash |
 | QO-100 tuning | the screen shows the downlink (dial + 8089.5 MHz); RX and TX offsets of ±999.99 kHz; PTT sends 200 ms of carrier, then listens for 800 ms, and again |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
 | Receiver | USB, LSB, CW, AM, FM (only USB checked on the air); 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
@@ -135,6 +136,8 @@ saved speed (top right shows **CQ**); PTT interrupts the call.
 - **Mode.** CW → USB → LSB → AM → FM. In CW, PTT keys a plain carrier (a straight key).
 - **WPM.** 5–40.
 - **SEND CQ.** Sends the CW message again.
+- **EQ.** K3 opens the equaliser screen: **LOW**, **MID** and **HIGH**, each 1–10 with a bar. They shape the microphone's sound
+  before the AGC, so the overall level stays the same. K3 on **EQ** at the top, or K2 held, returns to the main screen.
 - **QO OFF / QO-100.** QO-100 tuning, see below.
 - **RX, TX** (QO-100 only). The receive and transmit offsets in kHz. K1 and K2 move the cursor over the 100 kHz to 10 Hz digits.
 
@@ -192,6 +195,7 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 | CW | the CQ call decodes; 15 and 20 WPM measured |
 | USB | tone 1.0 kHz above the carrier; other sideband below −34 dB |
 | LSB | tone 1.0 kHz below the carrier; other sideband −32 dB |
+| TX equaliser | USB, five equal tones (500–2500 Hz) instead of the microphone, levels relative to the strongest: flat 0 / −1.5 / −2.5 / −4.0 / −5.9 dB; LOW 10, HIGH 1: 0 / −7.2 / −10.7 / −16.0 / −22.4 dB; MID 10, LOW and HIGH 1: −14.6 / 0 / −3.1 / −14.3 / −22.6 dB |
 | SSB carrier | USB, two tones (700 and 1900 Hz) for 2 s, then 2 s of silence: carrier −45 dBc (PEP) with the tones, −38 dBc in the pauses, at the dial frequency; with espdr-tx's 5 % pilot and no gate it was −19 and −10 dBc. Third-order IMD about −30 dBc |
 | AM | sidebands −8 / −11.5 dBc at ±1 kHz (about 65 % modulation; the asymmetry is the gain control's phase shift) |
 | FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |

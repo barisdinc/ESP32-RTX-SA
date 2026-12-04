@@ -7,7 +7,7 @@
 #include "esp_rom_spiflash.h"
 
 #define SECTOR_ADDRESS 0x9000u /* the first sector of the `nvs` partition of the partition table in flash/ */
-#define MAGIC 0x33585452u      /* "RTX3": RTX2 records also had the output level and the display type */
+#define MAGIC 0x34585452u      /* "RTX4": RTX3 records had no equaliser, RTX2 also had the output level and the display type */
 
 struct record {
     uint32_t magic;
@@ -34,7 +34,8 @@ static uint32_t checksum(const struct record *r)
 static bool valid(const struct settings *s)
 {
     return s->dial_hz >= DIAL_MIN_HZ && s->dial_hz <= DIAL_MAX_HZ && s->mode < MODE_COUNT && s->wpm >= WPM_MIN &&
-           s->wpm <= WPM_MAX && s->qo100 <= 1 && s->rx_off_hz >= -OFFSET_MAX_HZ &&
+           s->wpm <= WPM_MAX && s->qo100 <= 1 && s->eq[0] >= 1 && s->eq[0] <= EQ_MAX && s->eq[1] >= 1 &&
+           s->eq[1] <= EQ_MAX && s->eq[2] >= 1 && s->eq[2] <= EQ_MAX && s->rx_off_hz >= -OFFSET_MAX_HZ &&
            s->rx_off_hz <= OFFSET_MAX_HZ && s->tx_off_hz >= -OFFSET_MAX_HZ && s->tx_off_hz <= OFFSET_MAX_HZ;
 }
 
