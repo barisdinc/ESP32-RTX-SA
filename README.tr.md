@@ -68,6 +68,7 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 | QO-100 ayarı | ekranda downlink görünür (frekans + 8089.5 MHz); PTT 200 ms taşıyıcı gönderir, 800 ms dinler, tekrar eder |
 | Frekans kararlılığı | esp32-sdr-trx'in termal kayma düzeltmesi (çip üstü sıcaklık sensörü ve kristal modeli); kristal hatası derleme sırasında girilir |
 | Alıcı | USB, LSB, CW, AM, FM (havada yalnızca USB denendi); 250 ksps IQ, LO frekansın 50 kHz altında, AGC, GPIO 18'den PWM ses |
+| RX/TX | gönderirken GPIO 12 high, harici LNA ve PA için; RGB LED RX'te yeşil, TX'te kırmızı |
 | Bilgisayar | gerekmez. İmaj flash'tan açılır; USB sadece imajı yazmak için kullanılır |
 
 ## Blok diyagram
@@ -113,10 +114,13 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | **4** | **PTT** | basılı tutulduğu sürece yayın |
 | **10** | paddle **dot** | CW-P |
 | **11** | paddle **dash** | CW-P |
+| **12** | **RX/TX** çıkışı | gönderirken high, alırken low: harici bir LNA ve PA'yı (veya bir sıralayıcıyı) anahtarlar |
+| 48 ve 38 | RGB LED | kartın kendi WS2812'si: dinlerken yeşil, gönderirken kırmızı (v1.0 kartlar ve çoğu kopya 48, v1.1 38 kullanır; ikisi birden sürülür) |
 | **1** | mikrofon **OUT** | ADC1 kanal 0, 0–3.1 V |
 | **18** | ses **çıkışı** | PWM, 78 kHz taşıyıcı: bir RC alçak geçiren (örneğin 1 kΩ + 100 nF) ve küçük bir yükselteçle hoparlöre veya kulaklığa |
 
-Bütün girişlerde dahili pull-up açıktır ve hepsi low'da aktiftir. GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB) ve 26–37 (flash,
+Bütün girişlerde dahili pull-up açıktır ve hepsi low'da aktiftir. GPIO 12 resetten sonra birkaç milisaniye boşta kalır:
+LNA / PA anahtarının RX'te başlaması için ona 10 kΩ'luk bir pull-down ekleyin. GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB) ve 26–37 (flash,
 PSRAM) kullanılmaz. Pinler `firmware/src/panel.h` ve `main.c` içinde `#define` olarak tanımlı.
 
 ## Kullanım

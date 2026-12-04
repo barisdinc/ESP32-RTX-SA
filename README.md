@@ -68,6 +68,7 @@ MAX9814 microphone module, buttons.</sub></p>
 | QO-100 tuning | the screen shows the downlink (dial + 8089.5 MHz); PTT sends 200 ms of carrier, then listens for 800 ms, and again |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
 | Receiver | USB, LSB, CW, AM, FM (only USB checked on the air); 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
+| RX/TX | GPIO 12 high while transmitting, for an external LNA and PA; the RGB LED green in RX, red in TX |
 | Host | none. The image boots from the flash; USB is needed only to write the image |
 
 ## Block diagram
@@ -113,10 +114,13 @@ with an instrumented build.
 | **4** | **PTT** | transmit while held |
 | **10** | paddle **dot** | CW-P |
 | **11** | paddle **dash** | CW-P |
+| **12** | **RX/TX** out | high while transmitting, low while receiving: switches an external LNA and PA (or a sequencer) |
+| 48 and 38 | RGB LED | the board's own WS2812: green while receiving, red while transmitting (v1.0 boards and most copies use 48, v1.1 uses 38; both are driven) |
 | **1** | microphone **OUT** | ADC1 channel 0, 0 to 3.1 V |
 | **18** | audio **out** | PWM, 78 kHz carrier: an RC low-pass (for example 1 kΩ + 100 nF) and a small amplifier to a speaker or headphones |
 
-All inputs use the internal pull-ups and are active low. GPIO 0, 3, 45 and 46 (strapping pins), 19 and 20 (USB) and 26–37
+All inputs use the internal pull-ups and are active low. GPIO 12 floats for a few milliseconds after a reset: give the
+LNA / PA switch a 10 kΩ pull-down so that it starts in RX. GPIO 0, 3, 45 and 46 (strapping pins), 19 and 20 (USB) and 26–37
 (flash, PSRAM) are not used. Pins are `#define`s in `firmware/src/panel.h` and `main.c`.
 
 ## Operation

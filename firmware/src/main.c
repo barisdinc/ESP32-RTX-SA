@@ -11,6 +11,8 @@
  *                    The transmitter always runs at full level (an amplifier or attenuator sets the power)
  *   QO-100 tuning    (a setting) PTT held sends QO_SEND_TICKS of carrier, then listens for QO_LISTEN_TICKS, and again: the
  *                    satellite's return of each send arrives about 250 ms after it
+ *   RX/TX            TR_GPIO is high while transmitting (an external LNA / PA switch), and the board's RGB LED is green while
+ *                    receiving and red while transmitting
  *   offsets          in every mode the radio transmits at dial + tx_off_hz and receives at dial + rx_off_hz (e.g. the error of an
  *                    LNB with an 8089.5 MHz LO that converts the QO-100 downlink to 2.4 GHz, in rx_off_hz)
  *
@@ -40,6 +42,7 @@
 #include "rx.h"
 #include "settings.h"
 #include "soc/gpio_reg.h"
+#include "soc/gpio_sig_map.h"
 #include "soc/io_mux_reg.h"
 #include "soc/system_reg.h"
 #include "transmit.h"
@@ -60,6 +63,11 @@
 #define PTT_GPIO 4
 #define DOT_GPIO 10  /* CW-P paddle: dot contact to GND */
 #define DASH_GPIO 11 /* CW-P paddle: dash contact to GND */
+#define TR_GPIO 12   /* RX/TX switch for an external LNA and PA: high while transmitting, low while receiving */
+/* The dev board's RGB LED (WS2812): green while receiving, red while transmitting. ESP32-S3-DevKitC-1 v1.0 and most copies
+ * have it on GPIO 48, v1.1 on GPIO 38; both are driven, so either lights. 0: no LED. */
+#define LED_GPIOS ((1u << (48 - 32)) | (1u << (38 - 32))) /* bits of GPIO 32 .. 53 */
+#define LED_LEVEL 24 /* brightness, 0 .. 255 */
 
 #define SSB_CARRIER 0.0f /* the carrier's share of the peak envelope in USB and LSB (espdr-tx's default: 0.05) */
 /* SSB pauses: the weakest gain code is only 13-15 dB under the strongest, so a quiet envelope cannot go lower and leaves a carrier.
@@ -445,6 +453,48 @@ static void input_pin(unsigned gpio)
     REG(PERIPHS_IO_MUX_GPIO0_U + 4 * gpio) = (PIN_FUNC_GPIO << MCU_SEL_S) | FUN_IE | FUN_PU;
 }
 
+static void output_pin(unsigned gpio)
+{
+    REG(GPIO_FUNC0_OUT_SEL_CFG_REG + 4 * gpio) = SIG_GPIO_OUT_IDX;
+    REG(PERIPHS_IO_MUX_GPIO0_U + 4 * gpio) = PIN_FUNC_GPIO << MCU_SEL_S;
+    if (gpio < 32) {
+        REG(GPIO_OUT_W1TC_REG) = 1u << gpio;
+        REG(GPIO_ENABLE_W1TS_REG) = 1u << gpio;
+    } else {
+        REG(GPIO_OUT1_W1TC_REG) = 1u << (gpio - 32);
+        REG(GPIO_ENABLE1_W1TS_REG) = 1u << (gpio - 32);
+    }
+}
+
+/* One colour to the WS2812 LED(s): 24 bits, green, red, blue, most significant first; a 1 is 0.7 us high, a 0 0.35 us, each
+ * bit 1.25 us. About 30 us, so only between receiving and transmitting, never inside the 25 us loop. */
+static void led_send(uint32_t grb)
+{
+    uint32_t t = cpu_cycles();
+    for (int i = 23; i >= 0; i--) {
+        uint32_t high = (grb >> i & 1) ? CPU_HZ / 1428571u : CPU_HZ / 2857143u;
+        while (cpu_cycles() - t < CPU_HZ / 800000u) {
+        }
+        t = cpu_cycles();
+        REG(GPIO_OUT1_W1TS_REG) = LED_GPIOS;
+        while (cpu_cycles() - t < high) {
+        }
+        REG(GPIO_OUT1_W1TC_REG) = LED_GPIOS;
+    }
+}
+
+/* TR_GPIO and the LED follow what the radio does: the switch goes to TX before the carrier starts and back to RX after it ends. */
+static void show_tx(bool tx)
+{
+    static int shown = -1;
+    if (shown == (int)tx)
+        return;
+    shown = tx;
+    REG(tx ? GPIO_OUT_W1TS_REG : GPIO_OUT_W1TC_REG) = 1u << TR_GPIO;
+    if (LED_GPIOS)
+        led_send(tx ? (uint32_t)LED_LEVEL << 8 : (uint32_t)LED_LEVEL << 16);
+}
+
 /* Gain code of a CW element at `ticks` from its nearest edge: a RAMP_TICKS rise and fall. */
 static unsigned cw_gain(unsigned full, uint32_t ticks)
 {
@@ -520,6 +570,10 @@ void app_main(void)
     input_pin(PTT_GPIO);
     input_pin(DOT_GPIO);
     input_pin(DASH_GPIO);
+    output_pin(TR_GPIO);
+    for (unsigned g = 32; g < 54; g++)
+        if (LED_GPIOS >> (g - 32) & 1)
+            output_pin(g);
     panel_init(OLED_SH1106);
     rx_init();
     start_core1(); /* core1_main() in capture.c: core 1's half of every receive run */
@@ -538,6 +592,7 @@ void app_main(void)
     uint32_t next = cpu_cycles();
     for (;;) {
         if (state == IDLE) {
+            show_tx(false); /* the carrier is off */
             if (save_pending) { /* with the receiver stopped: the flash erase blocks */
                 save_pending = false;
                 settings_save();
@@ -559,6 +614,7 @@ void app_main(void)
             }
             if (state == IDLE)
                 continue;
+            show_tx(true); /* before the PLL is tuned, so before any carrier */
             tuned = false; /* the receiver had the PLL */
             set_frequency(tx_hz());
             thermal_start();
