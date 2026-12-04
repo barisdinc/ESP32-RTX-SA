@@ -7,7 +7,7 @@
 #include "esp_rom_spiflash.h"
 
 #define SECTOR_ADDRESS 0x9000u /* the first sector of the `nvs` partition of the partition table in flash/ */
-#define MAGIC 0x32585452u      /* "RTX2": RTX1 records had no QO-100 fields */
+#define MAGIC 0x33585452u      /* "RTX3": RTX2 records also had the output level and the display type */
 
 struct record {
     uint32_t magic;
@@ -33,8 +33,8 @@ static uint32_t checksum(const struct record *r)
 
 static bool valid(const struct settings *s)
 {
-    return s->dial_hz >= DIAL_MIN_HZ && s->dial_hz <= DIAL_MAX_HZ && s->mode < MODE_COUNT && s->atten_db <= ATTEN_MAX_DB &&
-           s->wpm >= WPM_MIN && s->wpm <= WPM_MAX && s->sh1106 <= 1 && s->qo100 <= 1 && s->rx_off_hz >= -OFFSET_MAX_HZ &&
+    return s->dial_hz >= DIAL_MIN_HZ && s->dial_hz <= DIAL_MAX_HZ && s->mode < MODE_COUNT && s->wpm >= WPM_MIN &&
+           s->wpm <= WPM_MAX && s->qo100 <= 1 && s->rx_off_hz >= -OFFSET_MAX_HZ &&
            s->rx_off_hz <= OFFSET_MAX_HZ && s->tx_off_hz >= -OFFSET_MAX_HZ && s->tx_off_hz <= OFFSET_MAX_HZ;
 }
 

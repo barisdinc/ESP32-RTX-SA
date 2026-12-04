@@ -29,5 +29,5 @@ enum panel_state { PANEL_RX, PANEL_TX, PANEL_CQ }; /* what the radio is doing, s
 #define PANEL_SAVE 2u    /* settings confirmed: save them when the carrier is off (and the receiver stopped) */
 #define PANEL_SEND_CQ 4u /* send the CW call */
 
-void panel_init(void); /* after settings_load(): pins and display */
-unsigned panel_tick(uint32_t gpio_in, enum panel_state state, int temperature_c);
+void panel_init(bool sh1106); /* after settings_load(): pins and display (true: SH1106, false: SSD1306) */
+unsigned panel_tick(uint32_t gpio_in, enum panel_state state);

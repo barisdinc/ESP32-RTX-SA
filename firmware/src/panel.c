@@ -15,7 +15,7 @@
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
 
-enum field { F_MODE, F_QO, F_FREQ, F_PWR, F_WPM, F_CQ, F_OLED, F_RXOFF, F_TXOFF, F_N };
+enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_CQ, F_RXOFF, F_TXOFF, F_N };
 enum event { E_NONE, E_NEXT, E_PREV, E_OK, E_CANCEL };
 enum button_index { B_K1, B_K2, B_K3, B_SW, B_N };
 
@@ -33,7 +33,7 @@ struct button {
     uint32_t count, held;
 };
 
-#define PARTS 7u /* the screen is drawn in this many parts, one a tick */
+#define PARTS 6u /* the screen is drawn in this many parts, one a tick */
 
 static struct {
     bool edit, dirty;
@@ -44,7 +44,6 @@ static struct {
     int enc_acc;
     unsigned part, wait; /* drawing: the next part (PARTS: none), ticks to the next redraw */
     enum panel_state state;
-    int temperature_c;
     struct button b[B_N];
 } ui = {.sel = F_FREQ, .cur = 5, .ocur = 2, .part = PARTS};
 
@@ -128,14 +127,8 @@ static unsigned edit_value(int d)
         settings.dial_hz = e->dial_hz; /* tuned at once */
         return PANEL_TUNE;
     }
-    case F_PWR:
-        e->atten_db = (uint8_t)clamp(e->atten_db - d, 0, ATTEN_MAX_DB); /* clockwise: more power */
-        return 0;
     case F_WPM:
         e->wpm = (uint8_t)clamp(e->wpm + d, WPM_MIN, WPM_MAX);
-        return 0;
-    case F_OLED:
-        e->sh1106 ^= d & 1;
         return 0;
     case F_QO:
         e->qo100 ^= d & 1;
@@ -172,8 +165,6 @@ static unsigned dispatch(enum event e)
             ui.edit = true;
             return 0;
         }
-        if (ui.ed.sh1106 != settings.sh1106)
-            oled_set_sh1106(ui.ed.sh1106);
         settings = ui.ed;
         ui.edit = false;
         return PANEL_SAVE | PANEL_TUNE;
@@ -243,6 +234,20 @@ static void field(unsigned page, unsigned x, const char *s, enum field f)
         oled_line(page, x, x1 - 1, 0x80);
 }
 
+/* A large field (twice the size, pages `page` and `page` + 1): underlined while selected, inverse video while edited. */
+static void big_field(unsigned page, unsigned x, const char *s, enum field f)
+{
+    unsigned x1 = oled_big(page, x, s) - 2; /* without the gap after the last character */
+    if (ui.sel != f)
+        return;
+    if (ui.edit) {
+        oled_invert(page, x ? x - 1 : 0, x1 + 1);
+        oled_invert(page + 1, x ? x - 1 : 0, x1 + 1);
+    } else {
+        oled_line(page + 1, x, x1, 0x80);
+    }
+}
+
 /* An offset as "RX+123.45" (kHz) on the last line: underlined while selected, the digit under the cursor inverted while edited. */
 static void offset(unsigned x, const char *name, int32_t hz, enum field f)
 {
@@ -263,13 +268,12 @@ static void offset(unsigned x, const char *name, int32_t hz, enum field f)
 }
 
 /*
- *   USB QO OFF  43C     RX      mode, QO-100 tuning, chip temperature at the start of the last transmission (K3:OK while
- *   ----------------------------   editing); TX or CQ inverted while sending
- *   2400.277.00                 frequency, twice the size; the digit under the cursor inverted while edited
+ *   USB                RX      mode and what the radio does, twice the size; TX or CQ inverted while sending
+ *   2400.277.00                frequency, twice the size; the digit under the cursor inverted while edited
  *
- *   PWR -3dB         WPM 15
- *   SEND CQ          SH1106     the display type
- *   RX+000.00     TX+000.00     QO-100 only: receive and transmit offsets in kHz
+ *   QO OFF           WPM 15    QO-100 tuning, CW speed
+ *   SEND CQ
+ *   RX+000.00     TX+000.00    QO-100 only: receive and transmit offsets in kHz
  *
  * In QO-100 mode the frequency shown is the downlink, 10489.777.00 for a dial of 2400.277.00.
  * One part a tick, so that no tick runs over.
@@ -282,8 +286,12 @@ static void draw(unsigned part)
     case 0:
         oled_clear(0);
         oled_clear(1);
-        field(0, 0, mode_names[v->mode], F_MODE);
-        field(0, 24, v->qo100 ? "QO-100" : "QO OFF", F_QO);
+        big_field(0, 0, mode_names[v->mode], F_MODE);
+        oled_big(0, 104, ui.state == PANEL_TX ? "TX" : ui.state == PANEL_CQ ? "CQ" : "RX");
+        if (ui.state != PANEL_RX) {
+            oled_invert(0, 101, 128);
+            oled_invert(1, 101, 128);
+        }
         break;
     case 1: {
         oled_clear(2);
@@ -314,22 +322,13 @@ static void draw(unsigned part)
     }
     case 2:
         oled_clear(5);
-        e = put_text(s, "PWR ");
-        if (v->atten_db) {
-            *e++ = '-';
-            e = put_digits(e, v->atten_db, v->atten_db >= 10 ? 2 : 1);
-        } else {
-            e = put_text(e, "0");
-        }
-        put_text(e, "dB");
-        field(5, 0, s, F_PWR);
+        field(5, 0, v->qo100 ? "QO-100" : "QO OFF", F_QO);
         put_digits(put_text(s, "WPM "), v->wpm, 2);
-        field(5, 84, s, F_WPM);
+        field(5, 92, s, F_WPM);
         break;
     case 3:
         oled_clear(6);
         field(6, 0, "SEND CQ", F_CQ);
-        field(6, 84, v->sh1106 ? "SH1106" : "SSD1306", F_OLED);
         break;
     case 4:
         oled_clear(7);
@@ -340,25 +339,12 @@ static void draw(unsigned part)
         if (v->qo100)
             offset(72, "TX", v->tx_off_hz, F_TXOFF);
         break;
-    case 6:
-        if (ui.edit) {
-            oled_text(0, 68, "K3:OK");
-        } else if (ui.temperature_c > -100) {
-            e = put_digits(s, (uint32_t)clamp(ui.temperature_c, 0, 99), 2);
-            put_text(e, "C");
-            oled_text(0, 72, s);
-        }
-        oled_text(0, 104, ui.state == PANEL_TX ? " TX " : ui.state == PANEL_CQ ? " CQ " : " RX ");
-        if (ui.state != PANEL_RX)
-            oled_invert(0, 103, 128);
-        oled_line(1, 0, 128, 0x08);
-        break;
     }
 }
 
 /* ---- main loop interface ------------------------------------------------------------------------------------------- */
 
-void panel_init(void)
+void panel_init(bool sh1106)
 {
     static const uint8_t pins[B_N] = {PANEL_K1, PANEL_K2, PANEL_K3, PANEL_ENC_SW};
     input_pin(PANEL_ENC_A);
@@ -367,12 +353,11 @@ void panel_init(void)
         input_pin(pins[i]);
         ui.b[i].gpio = pins[i];
     }
-    oled_init(PANEL_SDA, PANEL_SCL, settings.sh1106);
-    ui.temperature_c = -1000;
+    oled_init(PANEL_SDA, PANEL_SCL, sh1106);
     ui.dirty = true;
 }
 
-unsigned panel_tick(uint32_t in, enum panel_state state, int temperature_c)
+unsigned panel_tick(uint32_t in, enum panel_state state)
 {
     unsigned r = 0;
     int d = encoder(in);
@@ -387,9 +372,8 @@ unsigned panel_tick(uint32_t in, enum panel_state state, int temperature_c)
         r |= dispatch(e);
         ui.dirty = true;
     }
-    if (state != ui.state || temperature_c != ui.temperature_c) {
+    if (state != ui.state) {
         ui.state = state;
-        ui.temperature_c = temperature_c;
         ui.dirty = true;
     }
 
