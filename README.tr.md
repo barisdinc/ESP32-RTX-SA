@@ -4,7 +4,7 @@
 
 Bir ESP32-S3 geliştirme kartı, küçük bir OLED ekran, bir döner enkoder, birkaç buton ve bir mikrofonla 13 cm bandı
 (2320–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve almaya başlar.
-PTT basılı tutulduğunda **USB, LSB, AM veya FM** ses gönderir ya da **CW** anahtarlar; paneldeki **SEND CQ** bir CW çağrısı gönderir. Frekans, mod ve CW hızı ön
+PTT basılı tutulduğunda **USB, LSB, AM veya FM** ses gönderir ya da **CW** anahtarlar; **CW-P**'de iambic bir paddle anahtarlar. Frekans, mod ve CW hızı ön
 panelden ayarlanır; ayarlar reset sonrasında da korunur. PTT bırakıldığında aynı imaj seçili modda alır ve sesi GPIO 18'den PWM olarak verir
 (USB modunda havada denendi, bkz. Ölçümler).
 
@@ -16,8 +16,8 @@ panelden ayarlanır; ayarlar reset sonrasında da korunur. PTT bırakıldığın
 > **h0m3us3r'ın [eSpDR](https://github.com/h0m3us3r/eSpDR)** projesinin üzerine kurulu.
 > ESP32-RTX-SA bu çalışmayı bağımsız bir telsiz olarak paketler. Bu projenin kendi katkıları şunlar:
 > - ön panel, ekran ve ayarların saklanması
-> - CQ çağrısı ve PTT
-> - LSB, AM ve FM modları ile CW anahtarı.
+> - PTT ve CW paddle anahtarlayıcısı
+> - LSB, AM ve FM modları, CW anahtarı ve TX ekolayzeri.
 >
 > Hangi dosyanın nereden geldiği [NOTICE](NOTICE) dosyasında yazılı.
 
@@ -35,8 +35,7 @@ transponderinin uplink aralığındadır (2400.050–2400.300 MHz). Uyduya ulaş
 amplifikatör ve çanak antenle güçlendirilmesi gerekir (aşağıdaki notlara bakın).
 
 > [!IMPORTANT]
-> **Yayın yapmak için amatör telsiz lisansı gerekir.** Lisans frekansı, modu ve çağrı işaretinizi kapsamalıdır. Yayına çıkmadan önce
-> `firmware/src/main.c` içindeki `CW_MESSAGE`'ı kendi çağrı işaretinizle değiştirin; `TANET-777` bu depodaki örnektir.
+> **Yayın yapmak için amatör telsiz lisansı gerekir.** Lisans frekansı, modu ve çağrı işaretinizi kapsamalıdır.
 >
 > **Alıcı bir Wi-Fi ön ucudur.** Yakındaki güçlü sinyalleri iyi duyar, ama hassasiyeti Wi-Fi düzeyindedir, bir PlutoSDR'ınkinin çok
 > altındadır (esp32-sdr-trx'in alıcı kılavuzu).
@@ -58,12 +57,12 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 | | |
 |---|---|
 | Bant | 2320.000–2450.000 MHz, 10 Hz adım: 13 cm bandının (2300–2450 MHz) vericinin ulaşabildiği kısmı |
-| Modlar | CW (panelden CQ çağrısı, ayrıca PTT ile düz anahtar), USB, LSB, AM, FM (dar, ±2.5 kHz) |
+| Modlar | CW (PTT ile düz anahtar), CW-P (iambic paddle), USB, LSB, AM, FM (dar, ±2.5 kHz) |
 | Güç | her zaman çipin tam seviyesi; gücü bir zayıflatıcı ya da amfi ayarlar (bkz. Bilinen sınırlamalar) |
-| CW | 5–40 WPM, 5 ms yükselme/düşme; mesaj derleme sırasında belirlenir |
+| CW | 5–40 WPM, 5 ms yükselme/düşme; CW-P: GPIO 10 (dot) ve 11 (dash) üzerinde eleman hafızalı iambic A anahtarlayıcı |
 | TX ekolayzeri | LOW (500 Hz'de raf), MID (1.2 kHz'de tepe), HIGH (2 kHz'de raf), seviye 1–10: 5 düz, adım 3 dB (−12 ile +15 dB) |
 | Ekran | 128×64 OLED, **SH1106 (1.3") veya SSD1306 (0.96")**, derlemede seçilir (`OLED_SH1106`); I2C adresi 0x3C veya 0x3D otomatik bulunur |
-| Kontroller | butonlu EC11 enkoder, K1 K2 K3, PTT; kullanım [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) ile aynı |
+| Kontroller | butonlu EC11 enkoder, K1 K2 K3, PTT, bir CW paddle (isteğe bağlı); kullanım [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) ile aynı |
 | Ayarlar | frekans, mod, WPM, ekolayzer, QO-100 modu ve ofsetleri flash'ta saklanır |
 | QO-100 ayarı | ekranda downlink görünür (frekans + 8089.5 MHz); ±999.99 kHz RX ve TX ofsetleri; PTT 200 ms taşıyıcı gönderir, 800 ms dinler, tekrar eder |
 | Frekans kararlılığı | esp32-sdr-trx'in termal kayma düzeltmesi (çip üstü sıcaklık sensörü ve kristal modeli); kristal hatası derleme sırasında girilir |
@@ -92,6 +91,7 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | OLED 128×64, I2C | 1.3" **SH1106** veya 0.96" **SSD1306**, 4 pinli (GND VCC SCL SDA); modüllerin kendi pull-up dirençleri var |
 | Döner enkoder | EC11 veya KY-040 modülü (CLK DT SW); tık başına 4 geçiş (farklıysa `panel.c` içinde `ENC_TRANSITIONS`) |
 | 4 buton | K1, K2, K3, PTT; hepsi GND'ye |
+| CW paddle (isteğe bağlı) | dot ve dash kontakları GND'ye, CW-P için |
 | Mikrofon modülü | **MAX9814** (AGC'li) veya MAX4466, 3.3 V ile; çıplak bir elektret ADC için çok zayıf kalır |
 
 ## Bağlantılar
@@ -110,6 +110,8 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | **16** | **K2** | önceki alan / imleç sola; basılı tutunca: iptal |
 | **17** | **K3** | düzenle / onayla (kaydeder) |
 | **4** | **PTT** | basılı tutulduğu sürece yayın |
+| **10** | paddle **dot** | CW-P |
+| **11** | paddle **dash** | CW-P |
 | **1** | mikrofon **OUT** | ADC1 kanal 0, 0–3.1 V |
 | **18** | ses **çıkışı** | PWM, 78 kHz taşıyıcı: bir RC alçak geçiren (örneğin 1 kΩ + 100 nF) ve küçük bir yükselteçle hoparlöre veya kulaklığa |
 
@@ -120,8 +122,7 @@ PSRAM) kullanılmaz. Pinler `firmware/src/panel.h` ve `main.c` içinde `#define`
 
 ![Ekranlar](docs/images/screens.svg)
 
-Açılışta telsiz PTT'ye basılana kadar alır (**RX**). **SEND CQ** kayıtlı hızda `CQ CQ CQ DE TANET-777 TANET-777 KN` gönderir;
-sağ üstte **CQ** yazar. PTT çağrıyı keser.
+Açılışta telsiz PTT'ye, CW-P'de ise bir paddle koluna basılana kadar alır (**RX**).
 
 | | Gezinme (alanın altı çizili) | Düzenleme (alan ters renkli) |
 |---|---|---|
@@ -129,13 +130,15 @@ sağ üstte **CQ** yazar. PTT çağrıyı keser.
 | K1 | sonraki alan | frekans: imleç bir hane sağa (daha küçük adım) |
 | K2 | önceki alan | frekans: imleç bir hane sola; diğer alanlarda: iptal |
 | K2 0.8 s basılı | – | iptal, eski değere döner |
-| K3 veya enkoder basma | alanı düzenlemeye açar; **SEND CQ** üzerinde: CW çağrısını gönderir | onaylar; ayarlar flash'a yazılır |
+| K3 veya enkoder basma | alanı düzenlemeye açar; **EQ** üzerinde: ekolayzeri açar | onaylar; ayarlar flash'a yazılır |
 
 - **Frekans.** İmleç 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz ve 10 Hz haneleri arasında gezer. Enkoder çevrildikçe telsiz
   hemen yeni frekansa geçer; iptal edilirse eski frekansa döner.
-- **Mod.** CW → USB → LSB → AM → FM. CW'de PTT düz taşıyıcıyı anahtarlar (düz anahtar gibi).
+- **Mod.** CW → CW-P → USB → LSB → AM → FM. CW'de PTT düz taşıyıcıyı anahtarlar (düz anahtar gibi).
+- **CW-P.** Paddle, WPM hızında iambic bir anahtarlayıcıyı (mod A, eleman hafızalı) sürer: nokta 1.2 s / WPM, çizgi üç nokta,
+  aralarında bir noktalık boşluk. İki kol birlikte sıkılınca nokta ve çizgi sırayla gelir. Paddle'sız bir kelime arası (yedi nokta)
+  geçince telsiz yeniden alıma döner. PTT yine düz taşıyıcıyı anahtarlar.
 - **WPM.** 5–40.
-- **SEND CQ.** CW mesajını tekrar gönderir.
 - **EQ.** K3 ekolayzer ekranını açar: **LOW**, **MID** ve **HIGH**, her biri 1–10 arası, bir çubukla. Mikrofonun sesini AGC'den
   önce şekillendirir, toplam seviye değişmez. Üstteki **EQ** üzerinde K3 ya da K2'yi basılı tutmak ana ekrana döndürür.
 - **QO OFF / QO-100.** QO-100 ayar modu, aşağıya bakın.
@@ -172,7 +175,6 @@ build/rtx-sa.bin`. Ayarlar `0x9000` sektöründe (`nvs` bölümü) durur. `espto
 dönülür.
 
 `firmware/src/main.c` başındaki derleme ayarları:
-- `CW_MESSAGE`
 - frekans, mod ve WPM'in varsayılanları
 - `OLED_SH1106`, ekran tipi: 1 SH1106, 0 SSD1306 (ikisi de görüntü verir, fark yalnızca 2 piksel)
 - `XTAL_PPB`, yani kristal düzeltmesi; örneğin taşıyıcı 2400 MHz'de 55 kHz aşağıdaysa `+23000`
@@ -195,7 +197,7 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 
 | | Sonuç |
 |---|---|
-| CW | CQ çağrısı çözülüyor; 15 ve 20 WPM ölçüldü |
+| CW-P | 15 WPM, paddle firmware içinde taklit edildi: nokta 80 ms, çizgi 240 ms, boşluk 80 ms; iki kol birlikte: nokta ve çizgi sırayla; kelime arasından sonra alıma dönüyor |
 | USB | ton taşıyıcının 1.0 kHz üstünde; karşı yan bant −34 dB'nin altında |
 | LSB | ton taşıyıcının 1.0 kHz altında; karşı yan bant −32 dB |
 | TX ekolayzeri | USB, mikrofon yerine beş eşit ton (500–2500 Hz), en güçlüye göre seviyeler: düz 0 / −1.5 / −2.5 / −4.0 / −5.9 dB; LOW 10, HIGH 1: 0 / −7.2 / −10.7 / −16.0 / −22.4 dB; MID 10, LOW ve HIGH 1: −14.6 / 0 / −3.1 / −14.3 / −22.6 dB |

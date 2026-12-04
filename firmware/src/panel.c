@@ -15,12 +15,12 @@
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
 
-enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_CQ, F_EQ, F_RXOFF, F_TXOFF, F_N, /* the main screen */
+enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_EQ, F_RXOFF, F_TXOFF, F_N, /* the main screen */
              F_EQ_BACK = F_N, F_LOW, F_MID, F_HIGH, F_ALL };       /* the equaliser screen */
 enum event { E_NONE, E_NEXT, E_PREV, E_OK, E_CANCEL };
 enum button_index { B_K1, B_K2, B_K3, B_SW, B_N };
 
-static const char *const mode_names[MODE_COUNT] = {"CW", "USB", "LSB", "AM", "FM"};
+static const char *const mode_names[MODE_COUNT] = {"CW", "CW-P", "USB", "LSB", "AM", "FM"};
 static const uint32_t digit_hz[] = {10000000, 1000000, 100000, 10000, 1000, 100, 10}; /* the frequency cursor positions */
 static const uint8_t digit_char[] = {2, 3, 5, 6, 7, 9, 10};                           /* ... and their characters in "2400.277.00" */
 #define DIGITS (sizeof(digit_hz) / sizeof(digit_hz[0]))
@@ -34,7 +34,7 @@ struct button {
     uint32_t count, held;
 };
 
-#define PARTS 6u /* the screen is drawn in this many parts, one a tick */
+#define PARTS 5u /* the screen is drawn in this many parts, one a tick */
 
 static struct {
     bool edit, dirty, eq_screen;
@@ -172,8 +172,6 @@ static unsigned dispatch(enum event e)
     switch (e) {
     case E_OK:
         if (!ui.edit) {
-            if (ui.sel == F_CQ)
-                return PANEL_SEND_CQ;
             if (ui.sel == F_EQ || ui.sel == F_EQ_BACK) {
                 eq_screen(ui.sel == F_EQ);
                 return 0;
@@ -287,10 +285,10 @@ static void offset(unsigned x, const char *name, int32_t hz, enum field f)
     }
 }
 
-/* What the radio does, top right and twice the size: RX, or TX or CQ inverted. */
+/* What the radio does, top right and twice the size: RX, or TX inverted. */
 static void radio_state(void)
 {
-    oled_big(0, 104, ui.state == PANEL_TX ? "TX" : ui.state == PANEL_CQ ? "CQ" : "RX");
+    oled_big(0, 104, ui.state == PANEL_TX ? "TX" : "RX");
     if (ui.state != PANEL_RX) {
         oled_invert(0, 101, 128);
         oled_invert(1, 101, 128);
@@ -338,11 +336,10 @@ static void draw_eq(unsigned part, const struct settings *v)
 }
 
 /*
- *   USB                RX      mode and what the radio does, twice the size; TX or CQ inverted while sending
+ *   USB                RX      mode and what the radio does, twice the size; TX inverted while sending
  *   2400.277.00                frequency, twice the size; the digit under the cursor inverted while edited
  *
- *   QO OFF           WPM 15    QO-100 tuning, CW speed
- *   SEND CQ              EQ   EQ opens the equaliser screen
+ *   QO OFF   WPM 15      EQ    QO-100 tuning, CW speed; EQ opens the equaliser screen
  *   RX+000.00     TX+000.00    QO-100 only: receive and transmit offsets in kHz
  *
  * In QO-100 mode the frequency shown is the downlink, 10489.777.00 for a dial of 2400.277.00.
@@ -392,21 +389,18 @@ static void draw(unsigned part)
     }
     case 2:
         oled_clear(5);
+        oled_clear(6);
         field(5, 0, v->qo100 ? "QO-100" : "QO OFF", F_QO);
         put_digits(put_text(s, "WPM "), v->wpm, 2);
-        field(5, 92, s, F_WPM);
+        field(5, 54, s, F_WPM);
+        field(5, 116, "EQ", F_EQ);
         break;
     case 3:
-        oled_clear(6);
-        field(6, 0, "SEND CQ", F_CQ);
-        field(6, 116, "EQ", F_EQ);
-        break;
-    case 4:
         oled_clear(7);
         if (v->qo100)
             offset(0, "RX", v->rx_off_hz, F_RXOFF);
         break;
-    case 5:
+    case 4:
         if (v->qo100)
             offset(72, "TX", v->tx_off_hz, F_TXOFF);
         break;

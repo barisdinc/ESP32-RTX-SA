@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum rtx_mode { MODE_CW, MODE_USB, MODE_LSB, MODE_AM, MODE_FM, MODE_COUNT };
+enum rtx_mode { MODE_CW, MODE_CWP, MODE_USB, MODE_LSB, MODE_AM, MODE_FM, MODE_COUNT }; /* CWP: CW from the paddle */
 
 struct settings {
     uint32_t dial_hz;

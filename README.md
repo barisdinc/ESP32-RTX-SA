@@ -4,7 +4,7 @@
 
 An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
 (2320–2450 MHz). It works without a PC: it boots from the flash and starts receiving. Hold PTT to transmit
-**USB, LSB, AM or FM** voice, or to key **CW**; **SEND CQ** on the panel sends a CW call. The front panel sets the frequency, mode and CW speed, and the settings
+**USB, LSB, AM or FM** voice, or to key **CW**; in **CW-P** an iambic paddle keys it. The front panel sets the frequency, mode and CW speed, and the settings
 survive a reset. With PTT released, the same image receives the selected mode and plays the audio as PWM on GPIO 18
 (checked on the air in USB, see Measured).
 
@@ -16,8 +16,8 @@ survive a reset. With PTT released, the same image receives the selected mode an
 > **[eSpDR](https://github.com/h0m3us3r/eSpDR) by h0m3us3r**, who worked out the radio bring-up and the LO tuning.
 > ESP32-RTX-SA packages that work as a stand-alone radio. Its own additions are:
 > - the front panel, display and settings storage
-> - the CQ call and PTT
-> - the LSB, AM and FM modes and the CW key.
+> - PTT and the CW paddle keyer
+> - the LSB, AM and FM modes, the CW key and the TX equaliser.
 >
 > See [NOTICE](NOTICE) for which file comes from where.
 
@@ -35,8 +35,7 @@ the uplink of the QO-100 narrowband transponder (2400.050–2400.300 MHz). To re
 need an amplifier and a dish (see the notes below).
 
 > [!IMPORTANT]
-> **Transmitting needs an amateur radio licence** that covers the frequency, the mode and your call sign. Change `CW_MESSAGE` in
-> `firmware/src/main.c` to your own call before you transmit. `TANET-777` is only the example in this repository.
+> **Transmitting needs an amateur radio licence** that covers the frequency, the mode and your call sign.
 >
 > **The receiver is a Wi-Fi front end.** It hears strong nearby signals well, but expect Wi-Fi-class sensitivity, far below that
 > of a PlutoSDR (esp32-sdr-trx's receiver guide).
@@ -58,12 +57,12 @@ MAX9814 microphone module, buttons.</sub></p>
 | | |
 |---|---|
 | Band | 2320.000–2450.000 MHz, 10 Hz steps: the 13 cm band (2300–2450 MHz) from where the transmitter reaches |
-| Modes | CW (CQ call from the panel, and PTT as a straight key), USB, LSB, AM, FM (narrow, ±2.5 kHz) |
+| Modes | CW (PTT as a straight key), CW-P (iambic paddle), USB, LSB, AM, FM (narrow, ±2.5 kHz) |
 | Power | always the full level of the chip; an attenuator or the amplifier sets the power (see Known limitations) |
-| CW | 5–40 WPM, 5 ms rise and fall; the message is set at build time |
+| CW | 5–40 WPM, 5 ms rise and fall; CW-P: iambic A keyer with an element memory on GPIO 10 (dot) and 11 (dash) |
 | TX equaliser | LOW (shelf at 500 Hz), MID (peak at 1.2 kHz), HIGH (shelf at 2 kHz), levels 1–10: 5 is flat, 3 dB a step (−12 to +15 dB) |
 | Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, chosen at build time (`OLED_SH1106`); found at I2C address 0x3C or 0x3D |
-| Controls | EC11 encoder with push button, K1 K2 K3, PTT; operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
+| Controls | EC11 encoder with push button, K1 K2 K3, PTT, a CW paddle (optional); operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
 | Settings | frequency, mode, WPM, equaliser, QO-100 mode and its offsets are kept in the flash |
 | QO-100 tuning | the screen shows the downlink (dial + 8089.5 MHz); RX and TX offsets of ±999.99 kHz; PTT sends 200 ms of carrier, then listens for 800 ms, and again |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
@@ -92,6 +91,7 @@ with an instrumented build.
 | OLED 128×64, I2C | 1.3" **SH1106** or 0.96" **SSD1306**, 4 pins (GND VCC SCL SDA); the modules have their own pull-ups |
 | Rotary encoder | EC11 or a KY-040 module (CLK DT SW); 4 transitions per detent (`ENC_TRANSITIONS` in `panel.c` for others) |
 | 4 push buttons | K1, K2, K3, PTT, each to GND |
+| CW paddle (optional) | dot and dash contacts to GND, for CW-P |
 | Microphone module | **MAX9814** (with AGC) or MAX4466 at 3.3 V; a bare electret is far too weak for the ADC |
 
 ## Wiring
@@ -110,6 +110,8 @@ with an instrumented build.
 | **16** | **K2** | previous field / cursor left; hold: cancel |
 | **17** | **K3** | edit / confirm (saves) |
 | **4** | **PTT** | transmit while held |
+| **10** | paddle **dot** | CW-P |
+| **11** | paddle **dash** | CW-P |
 | **1** | microphone **OUT** | ADC1 channel 0, 0 to 3.1 V |
 | **18** | audio **out** | PWM, 78 kHz carrier: an RC low-pass (for example 1 kΩ + 100 nF) and a small amplifier to a speaker or headphones |
 
@@ -120,8 +122,7 @@ All inputs use the internal pull-ups and are active low. GPIO 0, 3, 45 and 46 (s
 
 ![Screens](docs/images/screens.svg)
 
-At power-up the radio receives (**RX**) until PTT is pressed. **SEND CQ** sends `CQ CQ CQ DE TANET-777 TANET-777 KN` at the
-saved speed (top right shows **CQ**); PTT interrupts the call.
+At power-up the radio receives (**RX**) until PTT is pressed, or in CW-P a paddle.
 
 | | Browse (a field is underlined) | Edit (the field is inverted) |
 |---|---|---|
@@ -129,13 +130,15 @@ saved speed (top right shows **CQ**); PTT interrupts the call.
 | K1 | next field | frequency: cursor one digit right (smaller step) |
 | K2 | previous field | frequency: cursor one digit left; other fields: cancel |
 | K2 held 0.8 s | – | cancel, back to the old value |
-| K3 or encoder push | edit the field; on **SEND CQ**: send the CW call | confirm; the settings are written to the flash |
+| K3 or encoder push | edit the field; on **EQ**: open the equaliser | confirm; the settings are written to the flash |
 
 - **Frequency.** Its cursor moves over the 10 MHz, 1 MHz, 100 kHz, 10 kHz, 1 kHz, 100 Hz and 10 Hz digits. The radio follows the
   encoder while you turn it, and a cancel returns to the old frequency.
-- **Mode.** CW → USB → LSB → AM → FM. In CW, PTT keys a plain carrier (a straight key).
+- **Mode.** CW → CW-P → USB → LSB → AM → FM. In CW, PTT keys a plain carrier (a straight key).
+- **CW-P.** The paddle keys an iambic keyer (mode A, with an element memory) at the WPM speed: a dot is 1.2 s / WPM, a dash
+  three dots, with a one-dot gap. Both paddles squeezed alternate dots and dashes. After a word gap (seven dots) without a
+  paddle the radio receives again. PTT still keys a plain carrier.
 - **WPM.** 5–40.
-- **SEND CQ.** Sends the CW message again.
 - **EQ.** K3 opens the equaliser screen: **LOW**, **MID** and **HIGH**, each 1–10 with a bar. They shape the microphone's sound
   before the AGC, so the overall level stays the same. K3 on **EQ** at the top, or K2 held, returns to the main screen.
 - **QO OFF / QO-100.** QO-100 tuning, see below.
@@ -170,7 +173,6 @@ Later updates only need the image: `esptool.py --chip esp32s3 --port /dev/ttyACM
 settings live in sector `0x9000` (`nvs` partition). `esptool.py erase_region 0x9000 0x1000` returns to the defaults.
 
 Build-time settings at the top of `firmware/src/main.c`:
-- `CW_MESSAGE`
 - the defaults for frequency, mode and WPM
 - `OLED_SH1106`, the display type: 1 SH1106, 0 SSD1306 (either shows, only 2 pixels apart)
 - `XTAL_PPB`, the crystal correction, e.g. `+23000` if the carrier is 55 kHz low at 2400 MHz
@@ -192,7 +194,7 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 
 | | Result |
 |---|---|
-| CW | the CQ call decodes; 15 and 20 WPM measured |
+| CW-P | 15 WPM, paddle simulated in the firmware: dots 80 ms, dashes 240 ms, gaps 80 ms; squeezed: dot and dash alternate; back to receiving after the word gap |
 | USB | tone 1.0 kHz above the carrier; other sideband below −34 dB |
 | LSB | tone 1.0 kHz below the carrier; other sideband −32 dB |
 | TX equaliser | USB, five equal tones (500–2500 Hz) instead of the microphone, levels relative to the strongest: flat 0 / −1.5 / −2.5 / −4.0 / −5.9 dB; LOW 10, HIGH 1: 0 / −7.2 / −10.7 / −16.0 / −22.4 dB; MID 10, LOW and HIGH 1: −14.6 / 0 / −3.1 / −14.3 / −22.6 dB |

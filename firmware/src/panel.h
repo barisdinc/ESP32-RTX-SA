@@ -1,7 +1,7 @@
 /*
  * Front panel: SSD1306 / SH1106 display, EC11 rotary encoder with push button and three buttons (K1 K2 K3), as on ESP32-DATV-SA.
  *
- *   browse   encoder or K1 / K2: next / previous field (underlined); K3 or encoder push: edit it (on SEND CQ: send the CW call)
+ *   browse   encoder or K1 / K2: next / previous field (underlined); K3 or encoder push: edit it (on EQ: open the equaliser)
  *   edit     encoder: change the value (inverse video); K1 / K2: cursor right / left on the frequency digits;
  *            K3 or encoder push: confirm, the settings are saved; K2 held, or K2 on a field without a cursor: cancel
  *
@@ -22,12 +22,11 @@
 #define PANEL_SDA 8
 #define PANEL_SCL 9
 
-enum panel_state { PANEL_RX, PANEL_TX, PANEL_CQ }; /* what the radio is doing, shown top right */
+enum panel_state { PANEL_RX, PANEL_TX }; /* what the radio is doing, shown top right */
 
 /* panel_tick() results, or-ed */
 #define PANEL_TUNE 1u    /* settings.dial_hz changed */
 #define PANEL_SAVE 2u    /* settings confirmed: save them when the carrier is off (and the receiver stopped) */
-#define PANEL_SEND_CQ 4u /* send the CW call */
 
 void panel_init(bool sh1106); /* after settings_load(): pins and display (true: SH1106, false: SSD1306) */
 unsigned panel_tick(uint32_t gpio_in, enum panel_state state);
