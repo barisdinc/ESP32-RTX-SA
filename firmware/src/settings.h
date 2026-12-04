@@ -11,6 +11,7 @@ struct settings {
     uint8_t mode;     /* enum rtx_mode */
     uint8_t wpm;      /* CW speed */
     uint8_t qo100;    /* 1: QO-100 tuning: the screen shows the downlink, the offsets apply, PTT alternates short sends and listening */
+    uint8_t eq[3];    /* transmit equaliser: LOW, MID, HIGH, 1 .. EQ_MAX, EQ_FLAT is flat, each step 3 dB */
     int32_t rx_off_hz; /* QO-100: receive at dial + rx_off_hz (the IF of the converted downlink; corrects the LNB's error) */
     int32_t tx_off_hz; /* QO-100: transmit at dial + tx_off_hz */
 };
@@ -19,6 +20,8 @@ struct settings {
 #define DIAL_MAX_HZ 2450000000u
 #define QO100_DOWNLINK_HZ 8089500000ull /* downlink minus uplink of the QO-100 narrowband transponder (10489.5 - 2400 MHz) */
 #define OFFSET_MAX_HZ 999990            /* RX and TX offsets: +-999.99 kHz in 10 Hz steps */
+#define EQ_MAX 10
+#define EQ_FLAT 5
 #define WPM_MIN 5
 #define WPM_MAX 40
 

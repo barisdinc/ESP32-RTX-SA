@@ -247,13 +247,55 @@ static float biquad(struct biquad *f, float x)
 
 static struct {
     float dc, env, x[31];
-    struct biquad hp, lp;
+    struct biquad hp, lp, eq[3];
+    uint8_t eq_level[3]; /* the levels whose taps eq[] holds; 0 at start: none */
     float zr[2], zi[2]; /* the last two analytic samples (8 kHz) with the carrier, [1] newest */
     float xa[2];        /* the last two audio samples, [1] newest */
 } audio = {
     .dc = 2048, /* Butterworth, 2nd order, 8 kHz (scipy.signal.butter) */
     .hp = {0.84645925f, -1.69291851f, 0.84645925f, -1.66920314f, 0.71663387f, 0, 0},
     .lp = {0.47491774f, 0.94983549f, 0.47491774f, 0.65193845f, 0.24773253f, 0, 0},
+};
+
+/* Transmit equaliser (settings.eq): taps for levels 1 .. EQ_MAX, 3 dB a step around EQ_FLAT (-12 .. +15 dB). Audio EQ cookbook
+ * (R. Bristow-Johnson), 8 kHz, shelves with slope 1; generated in Python. */
+static const float eq_taps[3][EQ_MAX][5] = {
+    {/* LOW: low shelf at 500 Hz */
+     {0.82569939f, -1.32787542f, 0.55590512f, -1.24779028f, 0.46168965f},
+     {0.86705640f, -1.36477407f, 0.56360052f, -1.30487395f, 0.49055704f},
+     {0.90971156f, -1.39832473f, 0.56920669f, -1.35821888f, 0.51902409f},
+     {0.95392352f, -1.42824918f, 0.57269543f, -1.40795857f, 0.54690957f},
+     {1.00000000f, -1.45424359f, 0.57406192f, -1.45424359f, 0.57406192f},
+     {1.04830207f, -1.47596588f, 0.57332643f, -1.49723657f, 0.60035781f},
+     {1.09924953f, -1.49302147f, 0.57053699f, -1.53710780f, 0.62570018f},
+     {1.15332751f, -1.50494702f, 0.56577293f, -1.57403148f, 0.65001598f},
+     {1.21109451f, -1.51119195f, 0.55914980f, -1.60818263f, 0.67325364f},
+     {1.27319222f, -1.51109715f, 0.55082570f, -1.63973451f, 0.69538056f},
+    },
+    {/* MID: peak at 1200 Hz, Q 0.9 */
+     {0.64596927f, -0.61977219f, 0.40845016f, -0.61977219f, 0.05441943f},
+     {0.72253643f, -0.67001445f, 0.41736025f, -0.67001445f, 0.13989668f},
+     {0.80629566f, -0.71906032f, 0.41704283f, -0.71906032f, 0.22333849f},
+     {0.89831119f, -0.76625484f, 0.40531940f, -0.76625484f, 0.30363059f},
+     {1.00000000f, -0.81104374f, 0.37983003f, -0.81104374f, 0.37983003f},
+     {1.11319998f, -0.85299487f, 0.33800157f, -0.85299487f, 0.45120155f},
+     {1.24023984f, -0.89180726f, 0.27699330f, -0.89180726f, 0.51723313f},
+     {1.38401327f, -0.92730890f, 0.19361885f, -0.92730890f, 0.57763212f},
+     {1.54806127f, -0.95944532f, 0.08424461f, -0.95944532f, 0.63230588f},
+     {1.73666716f, -0.98826209f, -0.05533526f, -0.98826209f, 0.68133190f},
+    },
+    {/* HIGH: high shelf at 2000 Hz */
+     {0.50118723f, 0.19980915f, 0.10014250f, -0.39867167f, 0.19981056f},
+     {0.59566214f, 0.17926028f, 0.11176320f, -0.30094288f, 0.18762851f},
+     {0.70794578f, 0.14269749f, 0.12655538f, -0.20156557f, 0.17876422f},
+     {0.84139514f, 0.08503698f, 0.14588036f, -0.10106665f, 0.17337913f},
+     {1.00000000f, -0.00000000f, 0.17157288f, -0.00000000f, 0.17157288f},
+     {1.18850223f, -0.12011793f, 0.20606148f, 0.10106665f, 0.17337913f},
+     {1.41253754f, -0.28471893f, 0.25251117f, 0.20156557f, 0.17876422f},
+     {1.67880402f, -0.50522412f, 0.31499150f, 0.30094288f, 0.18762851f},
+     {1.99526231f, -0.79545456f, 0.39867448f, 0.39867167f, 0.19981056f},
+     {2.37137371f, -1.17208382f, 0.51006740f, 0.49426365f, 0.21509364f},
+    },
 };
 
 /* Hilbert transformer, 31 taps, Hamming window: the taps at +1, +3 .. +15 (those at -k are their negatives). */
@@ -267,6 +309,16 @@ static void audio_sample(void)
     adc_oneshot_ll_start(ADC_UNIT_1);
     audio.dc += (raw - audio.dc) * (1.0f / 1024);
     float x = biquad(&audio.lp, biquad(&audio.hp, (raw - audio.dc) * (1.0f / 2048)));
+    for (unsigned b = 0; b < 3; b++) { /* before the AGC: the equaliser shapes the sound, the AGC keeps its level */
+        unsigned l = settings.eq[b];
+        if (l != audio.eq_level[b]) { /* new taps, the state carries on */
+            const float *t = eq_taps[b][l - 1];
+            audio.eq[b].b0 = t[0], audio.eq[b].b1 = t[1], audio.eq[b].b2 = t[2], audio.eq[b].a1 = t[3], audio.eq[b].a2 = t[4];
+            audio.eq_level[b] = (uint8_t)l;
+        }
+        if (l != EQ_FLAT)
+            x = biquad(&audio.eq[b], x);
+    }
 
     float m = absf(x);
     audio.env = m > audio.env ? m : audio.env * 0.99985f; /* fast attack, about 0.8 s release */
@@ -485,7 +537,7 @@ static void receive(void)
 void app_main(void)
 {
     static const struct settings defaults = {
-        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM};
+        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM, .eq = {EQ_FLAT, EQ_FLAT, EQ_FLAT}};
     platform_init();
     settings_load(&defaults);
     radio_init();
