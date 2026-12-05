@@ -15,7 +15,7 @@
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
 
-enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_EQ, F_RXOFF, F_TXOFF, F_N, /* the main screen */
+enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_X, F_EQ, F_RXOFF, F_TXOFF, F_N, /* the main screen */
              F_EQ_BACK = F_N, F_LOW, F_MID, F_HIGH, F_ALL };       /* the equaliser screen */
 enum event { E_NONE, E_NEXT, E_PREV, E_OK, E_CANCEL };
 enum button_index { B_K1, B_K2, B_K3, B_SW, B_N };
@@ -139,6 +139,9 @@ static unsigned edit_value(int d)
         return 0;
     case F_QO:
         e->qo100 ^= d & 1;
+        return 0;
+    case F_X:
+        e->thermal ^= d & 1;
         return 0;
     case F_LOW:
     case F_MID:
@@ -339,7 +342,7 @@ static void draw_eq(unsigned part, const struct settings *v)
  *         2 7 7 . 0 0           digits, small and on the big digits' baseline
  *   2400  2 7 7 . 0 0
  *
- *   QO OFF   WPM 15      EQ    QO-100 (downlink shown), CW speed; EQ opens the equaliser screen
+ *   QO OFF WPM 15 X ON   EQ    QO-100 (downlink shown), CW speed, X: crystal drift correction; EQ opens the equaliser screen
  *   RX+000.00     TX+000.00    receive and transmit offsets in kHz (in every mode)
  *
  * The digit under the frequency cursor is inverted while edited. In QO-100 mode the frequency shown is the downlink, 10489 and
@@ -416,7 +419,8 @@ static void draw(unsigned part)
         oled_clear(6);
         field(5, 0, v->qo100 ? "QO-100" : "QO OFF", F_QO);
         put_digits(put_text(s, "WPM "), v->wpm, 2);
-        field(5, 54, s, F_WPM);
+        field(5, 40, s, F_WPM);
+        field(5, 82, v->thermal ? "X ON" : "X OFF", F_X);
         field(5, 116, "EQ", F_EQ);
     } else if (part == P_RXOFF) {
         oled_clear(7);

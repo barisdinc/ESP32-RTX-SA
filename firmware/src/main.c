@@ -79,8 +79,8 @@
 
 /* Thermal drift correction, as espdr-tx --thermal sensor --drift 210 (esp32-sdr-trx: src/espdr/thermal.py, radio_tx_run()). The model
  * numbers are espdr.thermal.DEFAULT (board 1 of esp32-sdr-trx); a board's own fit (scripts/drift/fit_thermal.py there) goes here.
- * Set XTAL_PPB again when you change them. */
-#define THERMAL 1              /* 0 = off */
+ * Set XTAL_PPB again when you change them. Switched by the X field of the panel (settings.thermal, on by default): off for a board
+ * fed from a GPSDO instead of its crystal. */
 #define DRIFT_HZ 210.0f        /* switch-on step that decays within a second (espdr-tx --drift) */
 #define TH_T0 47.09f           /* turning point of the crystal, C on the chip's sensor scale */
 #define TH_K 19.47f            /* Hz per C^2 at 2350 MHz */
@@ -421,8 +421,10 @@ static void thermal_update(void)
 /* At the start of a transmission (carrier off): read the sensor, start the clock. The sensor shares the SAR ADC with the microphone. */
 static void thermal_start(void)
 {
-    if (!THERMAL)
+    if (!settings.thermal) {
+        thermal_q16 = 0;
         return;
+    }
     th.start_c = chip_temperature();
     mic_init();
     th.ec = th.ex = th.ee = th.ed = 1;
@@ -432,7 +434,7 @@ static void thermal_start(void)
 
 static void thermal_tick(void)
 {
-    if (!THERMAL || ++th.ticks < THERMAL_TICKS)
+    if (!settings.thermal || ++th.ticks < THERMAL_TICKS)
         return;
     th.ticks = 0;
     th.ec *= decay(TH_TAU_CHIP);
@@ -553,7 +555,7 @@ static void receive(void)
 void app_main(void)
 {
     static const struct settings defaults = {
-        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM, .eq = {EQ_FLAT, EQ_FLAT, EQ_FLAT}};
+        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM, .eq = {EQ_FLAT, EQ_FLAT, EQ_FLAT}, .thermal = 1};
     platform_init();
     settings_load(&defaults);
     radio_init();

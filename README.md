@@ -63,10 +63,10 @@ MAX9814 microphone module, buttons.</sub></p>
 | TX equaliser | LOW (shelf at 500 Hz), MID (peak at 1.2 kHz), HIGH (shelf at 2 kHz), levels 1–10: 5 is flat, 3 dB a step (−12 to +15 dB) |
 | Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, chosen at build time (`OLED_SH1106`); found at I2C address 0x3C or 0x3D |
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT, a CW paddle (optional); operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
-| Settings | frequency, mode, WPM, equaliser, QO-100 mode and its offsets are kept in the flash |
+| Settings | frequency, mode, WPM, equaliser, crystal drift correction (X), QO-100 mode and its offsets are kept in the flash |
 | Offsets | RX and TX of ±999.99 kHz from the dial, in every mode |
 | QO-100 | the screen shows the downlink (dial + 8089.5 MHz); PTT transmits in the selected mode as usual |
-| Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model); a crystal offset is set at build time |
+| Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model), switched off on the panel (X) for a GPSDO reference; a crystal offset is set at build time |
 | Receiver | USB, LSB, CW, AM, FM (only USB checked on the air); 250 ksps IQ, LO 50 kHz below the dial, AGC, PWM audio on GPIO 18 |
 | RX/TX | GPIO 12 high while transmitting, for an external LNA and PA; the RGB LED green in RX, red in TX |
 | Host | none. The image boots from the flash; USB is needed only to write the image |
@@ -144,6 +144,8 @@ At power-up the radio receives (**RX**) until PTT is pressed, or in CW-P a paddl
   three dots, with a one-dot gap. Both paddles squeezed alternate dots and dashes. After a word gap (seven dots) without a
   paddle the radio receives again. PTT still keys a plain carrier.
 - **WPM.** 5–40.
+- **X ON / X OFF.** The thermal drift correction of the crystal, on by default. Turn it off when the board's 40 MHz comes from a
+  GPSDO instead of its crystal: the reference does not drift with the chip's temperature then.
 - **EQ.** K3 opens the equaliser screen: **LOW**, **MID** and **HIGH**, each 1–10 with a bar. They shape the microphone's sound
   before the AGC, so the overall level stays the same. K3 on **EQ** at the top, or K2 held, returns to the main screen.
 - **QO OFF / QO-100.** QO-100 mode, see below.
