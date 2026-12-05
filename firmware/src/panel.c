@@ -339,7 +339,7 @@ static void draw_eq(unsigned part, const struct settings *v)
  *         2 7 7 . 0 0           digits, small and on the big digits' baseline
  *   2400  2 7 7 . 0 0
  *
- *   QO OFF   WPM 15      EQ    QO-100 tuning, CW speed; EQ opens the equaliser screen
+ *   QO OFF   WPM 15      EQ    QO-100 (downlink shown), CW speed; EQ opens the equaliser screen
  *   RX+000.00     TX+000.00    receive and transmit offsets in kHz (in every mode)
  *
  * The digit under the frequency cursor is inverted while edited. In QO-100 mode the frequency shown is the downlink, 10489 and

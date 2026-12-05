@@ -10,7 +10,7 @@ struct settings {
     uint32_t dial_hz;
     uint8_t mode;     /* enum rtx_mode */
     uint8_t wpm;      /* CW speed */
-    uint8_t qo100;    /* 1: QO-100 tuning: the screen shows the downlink, PTT alternates short sends and listening */
+    uint8_t qo100;    /* 1: QO-100: the screen shows the downlink frequency */
     uint8_t eq[3];    /* transmit equaliser: LOW, MID, HIGH, 1 .. EQ_MAX, EQ_FLAT is flat, each step 3 dB */
     int32_t rx_off_hz; /* receive at dial + rx_off_hz (in every mode; e.g. corrects an LNB's error) */
     int32_t tx_off_hz; /* transmit at dial + tx_off_hz (in every mode) */
