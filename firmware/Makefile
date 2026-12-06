@@ -10,7 +10,9 @@ IDF_PATH ?= $(error IDF_PATH is not set; source ESP-IDF v5.5's export.sh)
 CROSS ?= xtensa-esp32s3-elf-
 ESPTOOL ?= esptool.py
 PORT ?= /dev/ttyACM0
-BUILD ?= build
+# The display: ili9488 (480x320 SPI TFT) or oled (SSD1306 / SH1106); an OLED image is built in build-oled.
+DISPLAY ?= ili9488
+BUILD ?= build$(if $(filter oled,$(DISPLAY)),-oled)
 
 CC := $(CROSS)gcc
 NM := $(CROSS)nm
@@ -55,7 +57,8 @@ DEFS ?=
 
 COMMON_FLAGS := -g -mlongcalls -ffunction-sections -fdata-sections
 APP_CFLAGS := $(COMMON_FLAGS) -O3 -std=gnu11 -ffreestanding -fno-builtin -mtext-section-literals \
-	-fno-tree-loop-distribute-patterns -Wall -Wextra -Werror $(RADIO_FLAGS) $(DEFS) $(APP_INCLUDES)
+	-fno-tree-loop-distribute-patterns -Wall -Wextra -Werror $(RADIO_FLAGS) -DPANEL_TFT=$(if $(filter oled,$(DISPLAY)),0,1) $(DEFS) \
+	$(APP_INCLUDES)
 # ESP-IDF sources, compiled as ESP-IDF compiles them for its bootloader.
 SDK_CFLAGS := $(COMMON_FLAGS) -Os -std=gnu17 -freorder-blocks -fstrict-volatile-bitfields \
 	-fno-builtin-memcpy -fno-builtin-memset -fno-builtin-bzero \
@@ -65,7 +68,7 @@ SDK_CFLAGS := $(COMMON_FLAGS) -Os -std=gnu17 -freorder-blocks -fstrict-volatile-
 	-Wno-unused-parameter $(SDK_INCLUDES)
 ASFLAGS := -g -mlongcalls -mtext-section-literals -I$(PROTOCOL) -Isrc
 
-APP_SOURCES := main.c panel.c oled.c settings.c platform.c radio.c capture.c dsp.c rx.c libc.c app_desc.c
+APP_SOURCES := main.c panel.c $(if $(filter oled,$(DISPLAY)),oled.c,tft.c) font.c settings.c platform.c radio.c capture.c dsp.c rx.c libc.c app_desc.c
 SDK_SOURCES := \
 	$(IDF)/esp_hw_support/port/esp32s3/rtc_clk.c \
 	$(IDF)/esp_hw_support/port/esp32s3/rtc_init.c \
@@ -101,7 +104,7 @@ $(BUILD)/%.o: src/%.c $(wildcard src/*.h) $(wildcard $(PROTOCOL)/*.h) sdkconfig.
 	$(CC) $(APP_CFLAGS) -c $< -o $@
 
 # The front panel and the display are not on the signal path: built for size, they leave room in core 0's bank.
-$(BUILD)/panel.o $(BUILD)/oled.o: APP_CFLAGS += -Os
+$(BUILD)/panel.o $(BUILD)/oled.o $(BUILD)/tft.o $(BUILD)/font.o: APP_CFLAGS += -Os
 
 $(BUILD)/sdk/%.o: | $(BUILD)/sdk
 	$(CC) $(SDK_CFLAGS) -c $(filter %/$*.c,$(SDK_SOURCES)) -o $@

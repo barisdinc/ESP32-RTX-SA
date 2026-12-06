@@ -1,5 +1,5 @@
 /*
- * Front panel: SSD1306 / SH1106 display, EC11 rotary encoder with push button and three buttons (K1 K2 K3), as on ESP32-DATV-SA.
+ * Front panel: ILI9488 480x320 TFT or SSD1306 / SH1106 OLED display, EC11 rotary encoder with push button and three buttons (K1 K2 K3), as on ESP32-DATV-SA.
  *
  *   browse   encoder or K1 / K2: next / previous field (underlined); K3 or encoder push: edit it (on EQ: open the equaliser)
  *   edit     encoder: change the value (inverse video); K1 / K2: cursor right / left on the frequency digits;
@@ -19,8 +19,18 @@
 #define PANEL_K1 15 /* next / cursor right */
 #define PANEL_K2 16 /* previous / cursor left / cancel */
 #define PANEL_K3 17 /* edit / confirm */
-#define PANEL_SDA 8
+
+/* The display, chosen at build time: 1 ILI9488 480x320 SPI TFT (make), 0 SSD1306 / SH1106 OLED over I2C (make DISPLAY=oled). */
+#ifndef PANEL_TFT
+#define PANEL_TFT 1
+#endif
+#define PANEL_SDA 8      /* OLED */
 #define PANEL_SCL 9
+#define PANEL_TFT_MOSI 8 /* TFT: SDI (MOSI), on the OLED's SDA pin */
+#define PANEL_TFT_SCK 9  /* SCK, on the OLED's SCL pin */
+#define PANEL_TFT_DC 13  /* DC / RS */
+#define PANEL_TFT_RST 14 /* RESET */
+#define PANEL_TFT_CS 21  /* CS, held low */
 
 enum panel_state { PANEL_RX, PANEL_TX }; /* what the radio is doing, shown top right */
 
@@ -28,5 +38,5 @@ enum panel_state { PANEL_RX, PANEL_TX }; /* what the radio is doing, shown top r
 #define PANEL_TUNE 1u    /* settings.dial_hz changed */
 #define PANEL_SAVE 2u    /* settings confirmed: save them when the carrier is off (and the receiver stopped) */
 
-void panel_init(bool sh1106); /* after settings_load(): pins and display (true: SH1106, false: SSD1306) */
+void panel_init(bool sh1106); /* after settings_load(): pins and display (OLED: true SH1106, false SSD1306) */
 unsigned panel_tick(uint32_t gpio_in, enum panel_state state);

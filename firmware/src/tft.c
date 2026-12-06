@@ -1,0 +1,286 @@
+/*
+ * ILI9488 480x320 over SPI, write only (see tft.h).
+ *
+ * Over SPI the ILI9488 takes only 18-bit colour, three bytes a pixel. There is no room for a frame buffer (480 x 320 x 3 bytes), so
+ * the screen is a set of slots, boxes of scaled 5x7 text, and a changed slot is sent again whole: its window (column and page
+ * address), then its pixels, made from the font as they are sent. tft_poll() fills the SPI buffer (64 bytes: 21 pixels) and starts
+ * it; the transfer runs on while the caller's loop goes on (63 bytes at 40 MHz: 12.6 us), and the next call waits for it to end.
+ * At 40 kHz that is about 0.85 Mpixel/s: the whole screen in 0.2 s, a large digit in a few milliseconds.
+ */
+#include "tft.h"
+
+#include "board.h"
+#include "font.h"
+#include "platform.h"
+#include "soc/gpio_reg.h"
+#include "soc/gpio_sig_map.h"
+#include "soc/io_mux_reg.h"
+#include "soc/soc.h"
+#include "soc/spi_reg.h"
+#include "soc/system_reg.h"
+
+#define SPI 2         /* GP-SPI2 */
+#define SPI_MHZ 40u   /* from the 80 MHz PLL clock: 80 / n, n >= 2; 20 if the picture is corrupt (long wires) */
+#define MADCTL 0x28u  /* landscape, BGR; 0xE8 turns the picture by 180 degrees, 0x20 / 0xE0 for RGB panels */
+#define PIXELS 21u    /* a call: 63 of the 64 bytes of the SPI buffer */
+
+struct slot {
+    uint16_t x, y, w, h; /* the box; w 0: hidden */
+    uint8_t sx, sy, flags, len, inv, pad[3];
+    uint32_t fg, bg;
+    char text[TFT_TEXT];
+};
+
+static unsigned dc_gpio;
+static struct slot want[TFT_SLOTS];
+static uint32_t dirty; /* slots to send again, a bit each */
+static bool clear_pending;
+static uint32_t clear_color;
+
+/* The slot being sent: its setup phase (window commands) and the next pixel, with where that is in the text. */
+static struct {
+    bool busy;
+    unsigned phase;
+    struct slot s;
+    unsigned px, py, row, ci, k, sub, cell;
+    bool underline;
+    const uint8_t *glyph;
+} job;
+
+static void pin(unsigned gpio, bool high)
+{
+    if (gpio < 32)
+        REG(high ? GPIO_OUT_W1TS_REG : GPIO_OUT_W1TC_REG) = 1u << gpio;
+    else
+        REG(high ? GPIO_OUT1_W1TS_REG : GPIO_OUT1_W1TC_REG) = 1u << (gpio - 32);
+}
+
+static void output(unsigned gpio, unsigned signal, bool high)
+{
+    pin(gpio, high);
+    REG(GPIO_FUNC0_OUT_SEL_CFG_REG + 4 * gpio) = signal;
+    REG(PERIPHS_IO_MUX_GPIO0_U + 4 * gpio) = (PIN_FUNC_GPIO << MCU_SEL_S) | (2u << FUN_DRV_S);
+    if (gpio < 32)
+        REG(GPIO_ENABLE_W1TS_REG) = 1u << gpio;
+    else
+        REG(GPIO_ENABLE1_W1TS_REG) = 1u << (gpio - 32);
+}
+
+static bool spi_busy(void) { return (REG(SPI_CMD_REG(SPI)) & SPI_USR) != 0; }
+
+/* Starts a transfer of n bytes (1 .. 64) from w, as commands (dc false) or data. */
+static void spi_start(bool data, const uint32_t *w, unsigned n)
+{
+    pin(dc_gpio, data);
+    for (unsigned i = 0; i < (n + 3) / 4; i++)
+        REG(SPI_W0_REG(SPI) + 4 * i) = w[i];
+    REG(SPI_MS_DLEN_REG(SPI)) = 8 * n - 1;
+    REG(SPI_CMD_REG(SPI)) = SPI_UPDATE;
+    while (REG(SPI_CMD_REG(SPI)) & SPI_UPDATE) {
+    }
+    REG(SPI_CMD_REG(SPI)) = SPI_USR;
+}
+
+/* Blocking, for the start-up: a command and its parameters. */
+static void command(uint8_t c, const uint8_t *p, unsigned n)
+{
+    uint32_t w[4] = {c};
+    spi_start(false, w, 1);
+    while (spi_busy()) {
+    }
+    if (!n)
+        return;
+    uint8_t *b = (uint8_t *)w;
+    for (unsigned i = 0; i < n; i++)
+        b[i] = p[i];
+    spi_start(true, w, n);
+    while (spi_busy()) {
+    }
+}
+
+void tft_init(unsigned mosi, unsigned sck, unsigned dc, unsigned rst, unsigned cs)
+{
+    dc_gpio = dc;
+    REG(SYSTEM_PERIP_CLK_EN0_REG) |= SYSTEM_SPI2_CLK_EN;
+    REG(SYSTEM_PERIP_RST_EN0_REG) |= SYSTEM_SPI2_RST;
+    REG(SYSTEM_PERIP_RST_EN0_REG) &= ~SYSTEM_SPI2_RST;
+    REG(SPI_CLK_GATE_REG(SPI)) = SPI_CLK_EN | SPI_MST_CLK_ACTIVE | SPI_MST_CLK_SEL; /* the 80 MHz PLL clock */
+    unsigned n = 80u / SPI_MHZ - 1;
+    REG(SPI_CLOCK_REG(SPI)) = n << SPI_CLKCNT_N_S | ((n + 1) / 2 - 1) << SPI_CLKCNT_H_S | n << SPI_CLKCNT_L_S;
+    REG(SPI_SLAVE_REG(SPI)) = 0;
+    REG(SPI_CTRL_REG(SPI)) = 0;  /* most significant bit first */
+    REG(SPI_USER1_REG(SPI)) = 0;
+    REG(SPI_USER_REG(SPI)) = SPI_USR_MOSI; /* mode 0, data only */
+    REG(SPI_DMA_CONF_REG(SPI)) = 0;
+
+    output(mosi, FSPID_OUT_IDX, false);
+    output(sck, FSPICLK_OUT_IDX, false);
+    output(dc, SIG_GPIO_OUT_IDX, true);
+    output(cs, SIG_GPIO_OUT_IDX, false); /* the only device on the bus: selected all the time */
+    output(rst, SIG_GPIO_OUT_IDX, false);
+    delay_us(10000);
+    pin(rst, true);
+    delay_us(120000);
+
+    static const struct {
+        uint8_t c, n, p[15];
+    } init[] = {
+        {0x01, 0, {0}},                                                                                       /* software reset */
+        {0xE0, 15, {0x00, 0x03, 0x09, 0x08, 0x16, 0x0A, 0x3F, 0x78, 0x4C, 0x09, 0x0A, 0x08, 0x16, 0x1A, 0x0F}}, /* gamma + */
+        {0xE1, 15, {0x00, 0x16, 0x19, 0x03, 0x0F, 0x05, 0x32, 0x45, 0x46, 0x04, 0x0E, 0x0D, 0x35, 0x37, 0x0F}}, /* gamma - */
+        {0xC0, 2, {0x17, 0x15}},                                                                              /* power 1 */
+        {0xC1, 1, {0x41}},                                                                                    /* power 2 */
+        {0xC5, 3, {0x00, 0x12, 0x80}},                                                                        /* VCOM */
+        {0x36, 1, {MADCTL}},                                                                                  /* orientation */
+        {0x3A, 1, {0x66}},                                                                                    /* 18 bits a pixel */
+        {0xB0, 1, {0x00}},                                                                                    /* interface */
+        {0xB1, 1, {0xA0}},                                                                                    /* 60 Hz */
+        {0xB4, 1, {0x02}},                                                                                    /* inversion */
+        {0xB6, 3, {0x02, 0x02, 0x3B}},                                                                        /* function */
+        {0xB7, 1, {0xC6}},                                                                                    /* entry mode */
+        {0xF7, 4, {0xA9, 0x51, 0x2C, 0x82}},                                                                  /* adjust */
+        {0x11, 0, {0}},                                                                                       /* sleep out */
+        {0x29, 0, {0}},                                                                                       /* display on */
+    };
+    for (unsigned i = 0; i < sizeof(init) / sizeof(init[0]); i++) {
+        command(init[i].c, init[i].p, init[i].n);
+        if (init[i].c == 0x01 || init[i].c == 0x11)
+            delay_us(150000);
+    }
+}
+
+void tft_text(unsigned id, unsigned x, unsigned y, unsigned len, const char *s, unsigned sx, unsigned sy, uint32_t fg, uint32_t bg,
+              unsigned flags, unsigned inv)
+{
+    struct slot n;
+    uint32_t *a = (uint32_t *)&n, *b = (uint32_t *)&want[id];
+    for (unsigned i = 0; i < sizeof(n) / 4; i++)
+        a[i] = 0;
+    n.x = (uint16_t)x;
+    n.y = (uint16_t)y;
+    n.w = (uint16_t)(len * (flags & TFT_NARROW ? 3 : 6) * sx);
+    n.h = (uint16_t)(7 * sy + 6);
+    n.sx = (uint8_t)sx;
+    n.sy = (uint8_t)sy;
+    n.flags = (uint8_t)flags;
+    n.len = (uint8_t)len;
+    n.inv = (uint8_t)inv;
+    n.fg = fg;
+    n.bg = bg;
+    for (unsigned i = 0; i < len && i < TFT_TEXT; i++)
+        n.text[i] = *s ? *s++ : ' ';
+    unsigned i = 0;
+    while (i < sizeof(n) / 4 && a[i] == b[i])
+        i++;
+    if (i == sizeof(n) / 4)
+        return;
+    want[id] = n;
+    dirty |= 1u << id;
+}
+
+void tft_clear(uint32_t color)
+{
+    for (unsigned i = 0; i < TFT_SLOTS; i++)
+        want[i].w = 0;
+    dirty = 0;
+    clear_pending = true;
+    clear_color = color;
+    job.busy = false; /* a slot half sent is covered by the clear */
+}
+
+/* The text row and character state at the start of pixel row job.py. */
+static void row_start(void)
+{
+    const struct slot *s = &job.s;
+    unsigned g = 7u * s->sy;
+    job.px = job.ci = job.k = job.sub = 0;
+    job.row = job.py < g ? job.py / s->sy : 7;
+    job.underline = job.py >= g + 3 && (s->flags & TFT_UNDERLINE);
+    job.glyph = font_glyph(s->len ? s->text[0] : ' ');
+}
+
+static bool next_job(void)
+{
+    if (clear_pending) {
+        clear_pending = false;
+        struct slot *s = &job.s;
+        *s = (struct slot){.w = TFT_W, .h = TFT_H, .sx = 1, .sy = 1, .inv = TFT_NONE, .fg = clear_color, .bg = clear_color};
+    } else {
+        unsigned i = 0;
+        while (dirty && !(dirty & 1u << i))
+            i++;
+        if (!dirty)
+            return false;
+        dirty &= ~(1u << i);
+        job.s = want[i]; /* a hidden slot (w 0) is never dirty: tft_text sets w */
+    }
+    job.busy = true;
+    job.phase = 0;
+    job.py = 0;
+    job.cell = job.s.flags & TFT_NARROW ? 3 : 6;
+    row_start();
+    return true;
+}
+
+bool tft_poll(void)
+{
+    if (spi_busy())
+        return true;
+    if (!job.busy && !next_job())
+        return false;
+    uint32_t w[16];
+    uint8_t *b = (uint8_t *)w;
+    const struct slot *s = &job.s;
+    switch (job.phase++) {
+    case 0:
+    case 2:
+    case 4: /* column address, page address, memory write */
+        w[0] = job.phase == 1 ? 0x2A : job.phase == 3 ? 0x2B : 0x2C;
+        spi_start(false, w, 1);
+        return true;
+    case 1:
+    case 3: {
+        unsigned a = job.phase == 2 ? s->x : s->y, e = a + (job.phase == 2 ? s->w : s->h) - 1;
+        b[0] = (uint8_t)(a >> 8);
+        b[1] = (uint8_t)a;
+        b[2] = (uint8_t)(e >> 8);
+        b[3] = (uint8_t)e;
+        spi_start(true, w, 4);
+        return true;
+    }
+    default:
+        job.phase = 5;
+        break;
+    }
+    unsigned n = 0;
+    while (n < PIXELS && job.py < s->h) {
+        bool on;
+        if (job.row < 7) {
+            unsigned col = job.cell == 3 ? job.k + 1 : job.k;
+            on = job.ci < s->len && col < 5 && (job.glyph[col] >> job.row & 1);
+        } else {
+            on = job.underline;
+        }
+        bool swap = (s->flags & TFT_INVERT) || job.ci == s->inv;
+        uint32_t c = on != swap ? s->fg : s->bg;
+        *b++ = (uint8_t)(c >> 16);
+        *b++ = (uint8_t)(c >> 8);
+        *b++ = (uint8_t)c;
+        n++;
+        if (++job.px == s->w) {
+            job.py++;
+            row_start();
+        } else if (++job.sub == s->sx) {
+            job.sub = 0;
+            if (++job.k == job.cell) {
+                job.k = 0;
+                if (++job.ci < s->len)
+                    job.glyph = font_glyph(s->text[job.ci]);
+            }
+        }
+    }
+    spi_start(true, w, 3 * n);
+    if (job.py >= s->h)
+        job.busy = false;
+    return true;
+}

@@ -2,7 +2,11 @@
 #include "panel.h"
 
 #include "board.h"
+#if PANEL_TFT
+#include "tft.h"
+#else
 #include "oled.h"
+#endif
 #include "settings.h"
 #include "soc/io_mux_reg.h"
 #include "soc/gpio_reg.h"
@@ -22,7 +26,9 @@ enum button_index { B_K1, B_K2, B_K3, B_SW, B_N };
 
 static const char *const mode_names[MODE_COUNT] = {"CW", "CW-P", "USB", "LSB", "AM", "FM"};
 static const uint32_t digit_hz[] = {10000000, 1000000, 100000, 10000, 1000, 100, 10}; /* the frequency cursor positions */
+#if !PANEL_TFT
 static const uint8_t digit_char[] = {2, 3, 0, 1, 2, 4, 5}; /* ... their characters in "2400" (the first two) and "277.00" */
+#endif
 #define DIGITS (sizeof(digit_hz) / sizeof(digit_hz[0]))
 static const uint32_t off_hz[] = {100000, 10000, 1000, 100, 10}; /* the offset cursor positions ... */
 static const uint8_t off_char[] = {3, 4, 5, 7, 8};               /* ... and their characters in "RX+123.45" (kHz) */
@@ -34,7 +40,7 @@ struct button {
     uint32_t count, held;
 };
 
-#define PARTS 41u /* the main screen is drawn in this many parts, one a tick (P_COUNT below) */
+#define PARTS (PANEL_TFT ? 21u : 41u) /* the main screen is drawn in this many parts, one a tick (P_COUNT below) */
 
 static struct {
     bool edit, dirty, eq_screen;
@@ -232,6 +238,21 @@ static char *put_text(char *s, const char *t)
     return s;
 }
 
+/* The frequency as shown: MHz ("2400", or "10489" in QO-100 mode) and the rest ("277.00"); made once a redraw (64-bit
+ * divisions are slow). */
+static char freq_mhz[8], freq_rest[8];
+
+static void freq_text(const struct settings *v, char *mhz, char *rest)
+{
+    uint64_t hz = v->dial_hz + (v->qo100 ? QO100_DOWNLINK_HZ : 0);
+    put_digits(mhz, (uint32_t)(hz / 1000000), hz >= 10000000000ull ? 5 : 4);
+    char *e = put_digits(rest, (uint32_t)(hz / 1000 % 1000), 3);
+    *e++ = '.';
+    put_digits(e, (uint32_t)(hz % 1000 / 10), 2);
+}
+
+#if !PANEL_TFT
+
 static unsigned text_width(const char *s)
 {
     unsigned n = 0;
@@ -353,19 +374,6 @@ static void draw_eq(unsigned part, const struct settings *v)
 #define HUGE_STEP (6 * HUGE_X)                    /* a digit and its gap */
 #define HUGE_LEFT (128 - 5 * HUGE_STEP - 2 * HUGE_X + HUGE_X) /* five digits and a point, the last gap off the edge */
 
-/* The frequency as shown: MHz ("2400", or "10489" in QO-100 mode) and the rest ("277.00"); made once a redraw (64-bit
- * divisions are slow). */
-static char freq_mhz[8], freq_rest[8];
-
-static void freq_text(const struct settings *v, char *mhz, char *rest)
-{
-    uint64_t hz = v->dial_hz + (v->qo100 ? QO100_DOWNLINK_HZ : 0);
-    put_digits(mhz, (uint32_t)(hz / 1000000), hz >= 10000000000ull ? 5 : 4);
-    char *e = put_digits(rest, (uint32_t)(hz / 1000 % 1000), 3);
-    *e++ = '.';
-    put_digits(e, (uint32_t)(hz % 1000 / 10), 2);
-}
-
 /* The x of character c of the big text: five columns and a gap each, the point one column. */
 static unsigned huge_x(unsigned c) { return HUGE_LEFT + HUGE_STEP * c - (c > 3 ? 4 * HUGE_X : 0); }
 
@@ -430,6 +438,144 @@ static void draw(unsigned part)
     }
 }
 
+#else
+
+/*
+ * 480 x 320, the main screen:
+ *
+ *   USB                                RX     mode four times the size; what the radio does on green (RX) or red (TX)
+ *
+ *    2400.277.00                              the frequency, digits 42 x 84 pixels (7 x 12 times)
+ *
+ *   QO OFF      WPM 15      X ON        EQ    three times the size
+ *   RX+000.00               TX+000.00
+ *
+ * A selected field is yellow and underlined, an edited one black on yellow (the frequency and the offsets: the digit under the
+ * cursor). The equaliser screen has EQ and the state at the top and a row for each band: its name, a bar of ten segments and the
+ * level. Every slot of tft.c is set by one part; tft.c sends only what changed.
+ */
+#define C_BG 0x000000u
+#define C_TEXT 0xFFFFFFu
+#define C_FREQ 0x60E0FFu
+#define C_MARK 0xFFD000u /* selected, edited */
+#define C_BAR 0x40D040u
+#define C_RX 0x00A000u
+#define C_TX 0xE00000u
+
+#define FREQ_X 9u /* "10489.777.00": ten digits of 42 pixels and two points of 21, centred */
+#define FREQ_Y 70u
+static const uint8_t freq_char[DIGITS] = {3, 4, 6, 7, 8, 10, 11}; /* the cursor digits in " 2400.277.00" */
+
+enum { P_TEXT, P_MODE, P_STATE, P_FREQ, P_QO = P_FREQ + 12, P_WPM, P_X, P_EQ, P_RXOFF, P_TXOFF, P_COUNT }; /* also the slots */
+_Static_assert(PARTS == P_COUNT && P_COUNT - 1 <= TFT_SLOTS, "PARTS");
+
+static char freq12[13]; /* " 2400.277.00" or "10489.777.00" */
+
+/* A field: yellow and underlined while selected, black on yellow while edited (only character `inv` of it, if one is given). */
+static void field(unsigned slot, unsigned x, unsigned y, unsigned len, const char *s, unsigned scale, enum field f, uint32_t fg,
+                  unsigned inv)
+{
+    if (ui.sel != f)
+        tft_text(slot, x, y, len, s, scale, scale, fg, C_BG, 0, TFT_NONE);
+    else if (!ui.edit)
+        tft_text(slot, x, y, len, s, scale, scale, C_MARK, C_BG, TFT_UNDERLINE, TFT_NONE);
+    else if (inv != TFT_NONE)
+        tft_text(slot, x, y, len, s, scale, scale, C_MARK, C_BG, 0, inv);
+    else
+        tft_text(slot, x, y, len, s, scale, scale, C_MARK, C_BG, TFT_INVERT, TFT_NONE);
+}
+
+static void radio_state(void)
+{
+    tft_text(P_STATE, TFT_W - 8 - 48, 8, 2, ui.state == PANEL_TX ? "TX" : "RX", 4, 4, C_TEXT, ui.state == PANEL_TX ? C_TX : C_RX, 0,
+             TFT_NONE);
+}
+
+static void offset(unsigned slot, unsigned x, const char *name, int32_t hz, enum field f)
+{
+    char s[12], *e = put_text(s, name);
+    uint32_t a = (uint32_t)(hz < 0 ? -hz : hz) / 10;
+    *e++ = hz < 0 ? '-' : '+';
+    e = put_digits(e, a / 100, 3);
+    *e++ = '.';
+    put_digits(e, a % 100, 2);
+    field(slot, x, 250, 9, s, 3, f, C_TEXT, ui.edit && ui.sel == f ? off_char[ui.ocur] : TFT_NONE);
+}
+
+static void draw_eq(unsigned part, const struct settings *v)
+{
+    static const char *const names[3] = {"LOW", "MID", "HIGH"};
+    if (part == 1) {
+        field(1, 8, 8, 2, "EQ", 4, F_EQ_BACK, C_TEXT, TFT_NONE);
+    } else if (part == 2) {
+        radio_state();
+    } else if (part >= 3 && part < 12) {
+        unsigned b = (part - 3) % 3, y = 90 + 75 * b, level = v->eq[b];
+        char s[12];
+        if (part < 6) {
+            tft_text(part, 8, y, 4, names[b], 5, 5, ui.sel == F_LOW + b && !ui.edit ? C_MARK : C_TEXT, C_BG,
+                     ui.sel == F_LOW + b && !ui.edit ? TFT_UNDERLINE : 0, TFT_NONE);
+        } else if (part < 9) {
+            for (unsigned i = 0; i < EQ_MAX; i++)
+                s[i] = i < level ? '\x7f' : '_';
+            tft_text(part, 150, y, EQ_MAX, s, 3, 5, C_BAR, C_BG, 0, TFT_NONE);
+        } else {
+            s[0] = level >= 10 ? '1' : ' ';
+            s[1] = (char)('0' + level % 10);
+            bool edit = ui.sel == F_LOW + b && ui.edit;
+            tft_text(part, TFT_W - 8 - 60, y, 2, s, 5, 5, edit ? C_MARK : C_TEXT, C_BG, edit ? TFT_INVERT : 0, TFT_NONE);
+        }
+    }
+}
+
+static void draw(unsigned part)
+{
+    static int shown = -1; /* the screen on the display: 0 main, 1 equaliser */
+    const struct settings *v = ui.edit ? &ui.ed : &settings;
+    char s[16];
+    if (part == P_TEXT) {
+        if (shown != ui.eq_screen) {
+            shown = ui.eq_screen;
+            tft_clear(C_BG);
+        }
+        freq_text(v, freq_mhz, freq_rest);
+        char *e = put_text(freq12, freq_mhz[4] ? "" : " ");
+        e = put_text(e, freq_mhz);
+        *e++ = '.';
+        put_text(e, freq_rest);
+        return;
+    }
+    if (ui.eq_screen) {
+        draw_eq(part, v);
+        return;
+    }
+    if (part == P_MODE) {
+        field(P_MODE, 8, 8, 4, mode_names[v->mode], 4, F_MODE, C_TEXT, TFT_NONE);
+    } else if (part == P_STATE) {
+        radio_state();
+    } else if (part < P_QO) {
+        unsigned c = part - P_FREQ, x = FREQ_X + 42 * c - (c > 5 ? 21 : 0) - (c > 9 ? 21 : 0); /* the points are narrow */
+        char ch[2] = {freq12[c], 0};
+        bool point = ch[0] == '.', sel = ui.sel == F_FREQ, cursor = sel && ui.edit && freq_char[ui.cur] == c;
+        tft_text(part, x, FREQ_Y, 1, ch, 7, 12, cursor || (sel && !ui.edit) ? C_MARK : C_FREQ, C_BG,
+                 (point ? TFT_NARROW : 0) | (cursor ? TFT_INVERT : 0) | (sel && !ui.edit ? TFT_UNDERLINE : 0), TFT_NONE);
+    } else if (part == P_QO) {
+        field(P_QO, 8, 190, 6, v->qo100 ? "QO-100" : "QO OFF", 3, F_QO, C_TEXT, TFT_NONE);
+    } else if (part == P_WPM) {
+        put_digits(put_text(s, "WPM "), v->wpm, 2);
+        field(P_WPM, 150, 190, 6, s, 3, F_WPM, C_TEXT, TFT_NONE);
+    } else if (part == P_X) {
+        field(P_X, 292, 190, 5, v->thermal ? "X ON" : "X OFF", 3, F_X, C_TEXT, TFT_NONE);
+    } else if (part == P_EQ) {
+        field(P_EQ, TFT_W - 8 - 36, 190, 2, "EQ", 3, F_EQ, C_TEXT, TFT_NONE);
+    } else if (part == P_RXOFF) {
+        offset(P_RXOFF, 8, "RX", v->rx_off_hz, F_RXOFF);
+    } else if (part == P_TXOFF) {
+        offset(P_TXOFF, TFT_W - 8 - 162, "TX", v->tx_off_hz, F_TXOFF);
+    }
+}
+#endif
+
 /* ---- main loop interface ------------------------------------------------------------------------------------------- */
 
 void panel_init(bool sh1106)
@@ -441,7 +587,12 @@ void panel_init(bool sh1106)
         input_pin(pins[i]);
         ui.b[i].gpio = pins[i];
     }
+#if PANEL_TFT
+    (void)sh1106;
+    tft_init(PANEL_TFT_MOSI, PANEL_TFT_SCK, PANEL_TFT_DC, PANEL_TFT_RST, PANEL_TFT_CS);
+#else
     oled_init(PANEL_SDA, PANEL_SCL, sh1106);
+#endif
     ui.dirty = true;
 }
 
@@ -465,8 +616,10 @@ unsigned panel_tick(uint32_t in, enum panel_state state)
         ui.dirty = true;
     }
 
+#if !PANEL_TFT
     if (!oled_present())
         return r;
+#endif
     if (ui.wait)
         ui.wait--;
     if (ui.part < PARTS) {
@@ -477,7 +630,11 @@ unsigned panel_tick(uint32_t in, enum panel_state state)
         ui.part = 0;
         draw(ui.part++);
     } else {
+#if PANEL_TFT
+        tft_poll();
+#else
         oled_poll(BUS_STEPS);
+#endif
     }
     return r;
 }
