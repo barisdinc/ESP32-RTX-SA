@@ -1,5 +1,5 @@
 /*
- * Front panel: ILI9488 480x320 TFT or SSD1306 / SH1106 OLED display, EC11 rotary encoder with push button and three buttons (K1 K2 K3), as on ESP32-DATV-SA.
+ * Front panel: ILI9341 320x240 or ILI9488 480x320 TFT or SSD1306 / SH1106 OLED display, EC11 rotary encoder with push button and three buttons (K1 K2 K3), as on ESP32-DATV-SA.
  *
  *   browse   encoder or K1 / K2: next / previous field (underlined); K3 or encoder push: edit it (on EQ: open the equaliser)
  *   edit     encoder: change the value (inverse video); K1 / K2: cursor right / left on the frequency digits;
@@ -20,7 +20,8 @@
 #define PANEL_K2 16 /* previous / cursor left / cancel */
 #define PANEL_K3 17 /* edit / confirm */
 
-/* The display, chosen at build time: 1 ILI9488 480x320 SPI TFT (make), 0 SSD1306 / SH1106 OLED over I2C (make DISPLAY=oled). */
+/* The display, chosen at build time: 1 ILI9341 320x240 SPI TFT (make), 2 ILI9488 480x320 SPI TFT (make SCREEN=ili9488),
+ * 0 SSD1306 / SH1106 OLED over I2C (make SCREEN=oled). */
 #ifndef PANEL_TFT
 #define PANEL_TFT 1
 #endif
@@ -30,7 +31,7 @@
 #define PANEL_TFT_SCK 9  /* SCK, on the OLED's SCL pin */
 #define PANEL_TFT_DC 13  /* DC / RS */
 #define PANEL_TFT_RST 14 /* RESET */
-#define PANEL_TFT_CS 21  /* CS, held low */
+#define PANEL_TFT_CS 21  /* CS */
 
 enum panel_state { PANEL_RX, PANEL_TX }; /* what the radio is doing, shown top right */
 

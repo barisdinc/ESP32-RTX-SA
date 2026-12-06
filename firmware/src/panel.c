@@ -441,13 +441,13 @@ static void draw(unsigned part)
 #else
 
 /*
- * 480 x 320, the main screen:
+ * The main screen, ILI9341 320 x 240 (ILI9488 480 x 320: the sizes in brackets):
  *
- *   USB                                RX     mode four times the size; what the radio does on green (RX) or red (TX)
+ *   USB                                RX     mode 3 (4) times the size; what the radio does on green (RX) or red (TX)
  *
- *    2400.277.00                              the frequency, digits 42 x 84 pixels (7 x 12 times)
+ *    2400.277.00                              the frequency, digits 24 x 56 (42 x 84) pixels
  *
- *   QO OFF      WPM 15      X ON        EQ    three times the size
+ *   QO OFF      WPM 15      X ON        EQ    2 (3) times the size
  *   RX+000.00               TX+000.00
  *
  * A selected field is yellow and underlined, an edited one black on yellow (the frequency and the offsets: the digit under the
@@ -462,12 +462,46 @@ static void draw(unsigned part)
 #define C_RX 0x00A000u
 #define C_TX 0xE00000u
 
-#define FREQ_X 9u /* "10489.777.00": ten digits of 42 pixels and two points of 21, centred */
+#if TFT_W == 480 /* ILI9488 */
+#define M 8u           /* margin */
+#define TOP_S 4u       /* mode and state: scale */
+#define FREQ_SX 7u     /* "10489.777.00": ten digits of 6 * FREQ_SX pixels and two points of half that, centred */
+#define FREQ_SY 12u
+#define FREQ_X 9u
 #define FREQ_Y 70u
+#define ROW_S 3u       /* fields and offsets */
+#define ROW_Y 190u
+#define WPM_X 150u
+#define X_X 292u
+#define OFF_Y 250u
+#define EQ_S 5u        /* equaliser screen: band names and levels */
+#define EQ_Y 90u
+#define EQ_DY 75u
+#define EQ_BAR_X 150u
+#define EQ_BAR_SX 3u
+#else /* ILI9341, 320 x 240 */
+#define M 6u
+#define TOP_S 3u
+#define FREQ_SX 4u
+#define FREQ_SY 8u
+#define FREQ_X 28u
+#define FREQ_Y 52u
+#define ROW_S 2u
+#define ROW_Y 145u
+#define WPM_X 100u
+#define X_X 196u
+#define OFF_Y 195u
+#define EQ_S 4u
+#define EQ_Y 50u
+#define EQ_DY 60u
+#define EQ_BAR_X 110u
+#define EQ_BAR_SX 2u
+#endif
+#define DIGIT_W (6u * FREQ_SX)
 static const uint8_t freq_char[DIGITS] = {3, 4, 6, 7, 8, 10, 11}; /* the cursor digits in " 2400.277.00" */
 
 enum { P_TEXT, P_MODE, P_STATE, P_FREQ, P_QO = P_FREQ + 12, P_WPM, P_X, P_EQ, P_RXOFF, P_TXOFF, P_COUNT }; /* also the slots */
-_Static_assert(PARTS == P_COUNT && P_COUNT - 1 <= TFT_SLOTS, "PARTS");
+_Static_assert(PARTS == P_COUNT && P_COUNT <= TFT_SLOTS, "PARTS"); /* slot ids 0 .. P_COUNT - 1 */
 
 static char freq12[13]; /* " 2400.277.00" or "10489.777.00" */
 
@@ -487,8 +521,8 @@ static void field(unsigned slot, unsigned x, unsigned y, unsigned len, const cha
 
 static void radio_state(void)
 {
-    tft_text(P_STATE, TFT_W - 8 - 48, 8, 2, ui.state == PANEL_TX ? "TX" : "RX", 4, 4, C_TEXT, ui.state == PANEL_TX ? C_TX : C_RX, 0,
-             TFT_NONE);
+    tft_text(P_STATE, TFT_W - M - 12 * TOP_S, M, 2, ui.state == PANEL_TX ? "TX" : "RX", TOP_S, TOP_S, C_TEXT,
+             ui.state == PANEL_TX ? C_TX : C_RX, 0, TFT_NONE);
 }
 
 static void offset(unsigned slot, unsigned x, const char *name, int32_t hz, enum field f)
@@ -499,31 +533,31 @@ static void offset(unsigned slot, unsigned x, const char *name, int32_t hz, enum
     e = put_digits(e, a / 100, 3);
     *e++ = '.';
     put_digits(e, a % 100, 2);
-    field(slot, x, 250, 9, s, 3, f, C_TEXT, ui.edit && ui.sel == f ? off_char[ui.ocur] : TFT_NONE);
+    field(slot, x, OFF_Y, 9, s, ROW_S, f, C_TEXT, ui.edit && ui.sel == f ? off_char[ui.ocur] : TFT_NONE);
 }
 
 static void draw_eq(unsigned part, const struct settings *v)
 {
     static const char *const names[3] = {"LOW", "MID", "HIGH"};
     if (part == 1) {
-        field(1, 8, 8, 2, "EQ", 4, F_EQ_BACK, C_TEXT, TFT_NONE);
+        field(1, M, M, 2, "EQ", TOP_S, F_EQ_BACK, C_TEXT, TFT_NONE);
     } else if (part == 2) {
         radio_state();
     } else if (part >= 3 && part < 12) {
-        unsigned b = (part - 3) % 3, y = 90 + 75 * b, level = v->eq[b];
+        unsigned b = (part - 3) % 3, y = EQ_Y + EQ_DY * b, level = v->eq[b];
         char s[12];
         if (part < 6) {
-            tft_text(part, 8, y, 4, names[b], 5, 5, ui.sel == F_LOW + b && !ui.edit ? C_MARK : C_TEXT, C_BG,
+            tft_text(part, M, y, 4, names[b], EQ_S, EQ_S, ui.sel == F_LOW + b && !ui.edit ? C_MARK : C_TEXT, C_BG,
                      ui.sel == F_LOW + b && !ui.edit ? TFT_UNDERLINE : 0, TFT_NONE);
         } else if (part < 9) {
             for (unsigned i = 0; i < EQ_MAX; i++)
                 s[i] = i < level ? '\x7f' : '_';
-            tft_text(part, 150, y, EQ_MAX, s, 3, 5, C_BAR, C_BG, 0, TFT_NONE);
+            tft_text(part, EQ_BAR_X, y, EQ_MAX, s, EQ_BAR_SX, EQ_S, C_BAR, C_BG, 0, TFT_NONE);
         } else {
             s[0] = level >= 10 ? '1' : ' ';
             s[1] = (char)('0' + level % 10);
             bool edit = ui.sel == F_LOW + b && ui.edit;
-            tft_text(part, TFT_W - 8 - 60, y, 2, s, 5, 5, edit ? C_MARK : C_TEXT, C_BG, edit ? TFT_INVERT : 0, TFT_NONE);
+            tft_text(part, TFT_W - M - 12 * EQ_S, y, 2, s, EQ_S, EQ_S, edit ? C_MARK : C_TEXT, C_BG, edit ? TFT_INVERT : 0, TFT_NONE);
         }
     }
 }
@@ -550,28 +584,28 @@ static void draw(unsigned part)
         return;
     }
     if (part == P_MODE) {
-        field(P_MODE, 8, 8, 4, mode_names[v->mode], 4, F_MODE, C_TEXT, TFT_NONE);
+        field(P_MODE, M, M, 4, mode_names[v->mode], TOP_S, F_MODE, C_TEXT, TFT_NONE);
     } else if (part == P_STATE) {
         radio_state();
     } else if (part < P_QO) {
-        unsigned c = part - P_FREQ, x = FREQ_X + 42 * c - (c > 5 ? 21 : 0) - (c > 9 ? 21 : 0); /* the points are narrow */
+        unsigned c = part - P_FREQ, x = FREQ_X + DIGIT_W * c - (c > 5 ? DIGIT_W / 2 : 0) - (c > 9 ? DIGIT_W / 2 : 0); /* the points are narrow */
         char ch[2] = {freq12[c], 0};
         bool point = ch[0] == '.', sel = ui.sel == F_FREQ, cursor = sel && ui.edit && freq_char[ui.cur] == c;
-        tft_text(part, x, FREQ_Y, 1, ch, 7, 12, cursor || (sel && !ui.edit) ? C_MARK : C_FREQ, C_BG,
+        tft_text(part, x, FREQ_Y, 1, ch, FREQ_SX, FREQ_SY, cursor || (sel && !ui.edit) ? C_MARK : C_FREQ, C_BG,
                  (point ? TFT_NARROW : 0) | (cursor ? TFT_INVERT : 0) | (sel && !ui.edit ? TFT_UNDERLINE : 0), TFT_NONE);
     } else if (part == P_QO) {
-        field(P_QO, 8, 190, 6, v->qo100 ? "QO-100" : "QO OFF", 3, F_QO, C_TEXT, TFT_NONE);
+        field(P_QO, M, ROW_Y, 6, v->qo100 ? "QO-100" : "QO OFF", ROW_S, F_QO, C_TEXT, TFT_NONE);
     } else if (part == P_WPM) {
         put_digits(put_text(s, "WPM "), v->wpm, 2);
-        field(P_WPM, 150, 190, 6, s, 3, F_WPM, C_TEXT, TFT_NONE);
+        field(P_WPM, WPM_X, ROW_Y, 6, s, ROW_S, F_WPM, C_TEXT, TFT_NONE);
     } else if (part == P_X) {
-        field(P_X, 292, 190, 5, v->thermal ? "X ON" : "X OFF", 3, F_X, C_TEXT, TFT_NONE);
+        field(P_X, X_X, ROW_Y, 5, v->thermal ? "X ON" : "X OFF", ROW_S, F_X, C_TEXT, TFT_NONE);
     } else if (part == P_EQ) {
-        field(P_EQ, TFT_W - 8 - 36, 190, 2, "EQ", 3, F_EQ, C_TEXT, TFT_NONE);
+        field(P_EQ, TFT_W - M - 12 * ROW_S, ROW_Y, 2, "EQ", ROW_S, F_EQ, C_TEXT, TFT_NONE);
     } else if (part == P_RXOFF) {
-        offset(P_RXOFF, 8, "RX", v->rx_off_hz, F_RXOFF);
+        offset(P_RXOFF, M, "RX", v->rx_off_hz, F_RXOFF);
     } else if (part == P_TXOFF) {
-        offset(P_TXOFF, TFT_W - 8 - 162, "TX", v->tx_off_hz, F_TXOFF);
+        offset(P_TXOFF, TFT_W - M - 54 * ROW_S, "TX", v->tx_off_hz, F_TXOFF);
     }
 }
 #endif

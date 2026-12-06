@@ -1,5 +1,5 @@
 /*
- * ILI9488 480x320 TFT over SPI (GP-SPI2, write only, 18-bit colour), drawn without a frame buffer: the screen is a set of slots,
+ * ILI9341 320x240 (PANEL_TFT 1) or ILI9488 480x320 (PANEL_TFT 2) TFT over SPI (GP-SPI2, write only, 18-bit colour), drawn without a frame buffer: the screen is a set of slots,
  * each a box of scaled text (or a plain box), and tft_poll() sends the slots that changed, a few pixels a call.
  */
 #pragma once
@@ -7,9 +7,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#if PANEL_TFT == 2
 #define TFT_W 480
 #define TFT_H 320
-#define TFT_SLOTS 20
+#else
+#define TFT_W 320
+#define TFT_H 240
+#endif
+#define TFT_SLOTS 24
 #define TFT_TEXT 12 /* characters a slot at most */
 
 #define TFT_UNDERLINE 1u /* a line under the text in its colour (the box has room for it: 7 * sy + 6 rows) */
@@ -21,7 +26,7 @@
 #define TFT_BLACK 0x000000u
 #define TFT_WHITE 0xFFFFFFu
 
-/* Pins: data, clock, data/command, reset, chip select (held low). Blocking: about 300 ms. */
+/* Pins: data, clock, data/command, reset, chip select. Blocking: about 300 ms. */
 void tft_init(unsigned mosi, unsigned sck, unsigned dc, unsigned rst, unsigned cs);
 
 /* Slot `id` as text: `len` character cells (s padded with spaces) of 6 x 7 columns and rows (a NARROW cell 3 x 7), scaled sx and
