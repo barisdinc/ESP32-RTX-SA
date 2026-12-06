@@ -2,7 +2,7 @@
 
 **English** | [Türkçe](README.tr.md)
 
-An ESP32-S3 dev board, a small OLED, a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
+An ESP32-S3 dev board, a display (a 4" 480×320 TFT or a small OLED), a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
 (2320–2450 MHz). It works without a PC: it boots from the flash and starts receiving. Hold PTT to transmit
 **USB, LSB, AM or FM** voice, or to key **CW**; in **CW-P** an iambic paddle keys it. The front panel sets the frequency, mode and CW speed, and the settings
 survive a reset. With PTT released, the same image receives the selected mode and plays the audio as PWM on GPIO 18
@@ -61,7 +61,7 @@ MAX9814 microphone module, buttons.</sub></p>
 | Power | always the full level of the chip; an attenuator or the amplifier sets the power (see Known limitations) |
 | CW | 5–40 WPM, 5 ms rise and fall; CW-P: iambic A keyer with an element memory on GPIO 10 (dot) and 11 (dash) |
 | TX equaliser | LOW (shelf at 500 Hz), MID (peak at 1.2 kHz), HIGH (shelf at 2 kHz), levels 1–10: 5 is flat, 3 dB a step (−12 to +15 dB) |
-| Display | 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")**, chosen at build time (`OLED_SH1106`); found at I2C address 0x3C or 0x3D |
+| Display | **ILI9488 4" 480×320 SPI TFT** (the default), or a 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")** (`make DISPLAY=oled`, `OLED_SH1106`; found at I2C address 0x3C or 0x3D); see [ILI9488 display](#ili9488-display) |
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT, a CW paddle (optional); operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
 | Settings | frequency, mode, WPM, equaliser, crystal drift correction (X), QO-100 mode and its offsets are kept in the flash |
 | Offsets | RX and TX of ±999.99 kHz from the dial, in every mode |
@@ -90,7 +90,8 @@ with an instrumented build.
 | Part | Notes |
 |---|---|
 | ESP32-S3 dev board | ESP32-S3-DevKitC-1 or a compatible board with a WROOM-1 module (PCB antenna) or WROOM-1U (u.FL) |
-| OLED 128×64, I2C | 1.3" **SH1106** or 0.96" **SSD1306**, 4 pins (GND VCC SCL SDA); the modules have their own pull-ups |
+| TFT 480×320, SPI | 4" **ILI9488** module (VCC GND CS RESET DC SDI SCK LED SDO); the touch controller, if there is one, is not used |
+| or OLED 128×64, I2C | 1.3" **SH1106** or 0.96" **SSD1306**, 4 pins (GND VCC SCL SDA); the modules have their own pull-ups (`make DISPLAY=oled`) |
 | Rotary encoder | EC11 or a KY-040 module (CLK DT SW); 4 transitions per detent (`ENC_TRANSITIONS` in `panel.c` for others) |
 | 4 push buttons | K1, K2, K3, PTT, each to GND |
 | CW paddle (optional) | dot and dash contacts to GND, for CW-P |
@@ -102,9 +103,12 @@ with an instrumented build.
 
 | ESP32-S3 GPIO | Connects to | |
 |---|---|---|
-| 3V3 / GND | VCC / GND of the OLED, encoder and microphone | the other side of every button goes to GND |
-| **8** | OLED **SDA** | bit-banged I2C |
-| **9** | OLED **SCL** | |
+| 3V3 / GND | VCC / GND of the display, encoder and microphone; the TFT's LED (backlight) to 3V3 | the other side of every button goes to GND |
+| **8** | TFT **SDI** (MOSI) / OLED **SDA** | TFT: SPI at 40 MHz; OLED: bit-banged I2C |
+| **9** | TFT **SCK** / OLED **SCL** | |
+| **13** | TFT **DC** (RS) | data / command |
+| **14** | TFT **RESET** | |
+| **21** | TFT **CS** | held low (the only device on the bus); may also go straight to GND |
 | **5** | encoder **CLK** (A) | swap 5 and 6 if it turns the wrong way |
 | **6** | encoder **DT** (B) | |
 | **7** | encoder **SW** (push) | = K3 |
@@ -122,6 +126,45 @@ with an instrumented build.
 All inputs use the internal pull-ups and are active low. GPIO 12 floats for a few milliseconds after a reset: give the
 LNA / PA switch a 10 kΩ pull-down so that it starts in RX. GPIO 0, 3, 45 and 46 (strapping pins), 19 and 20 (USB) and 26–37
 (flash, PSRAM) are not used. Pins are `#define`s in `firmware/src/panel.h` and `main.c`.
+
+## ILI9488 display
+
+![ILI9488 screens](docs/images/ili9488-screens.png)
+
+<sub>Rendered on a PC from the firmware's own drawing code: receiving with the frequency selected; the 1 kHz digit being
+edited; QO-100 mode with offsets; the equaliser with MID being raised.</sub>
+
+A 4" 480×320 module with an ILI9488 controller on SPI. The fields and buttons work as on the OLED (see Operation), only larger
+and in colour:
+
+| Row | Shows |
+|---|---|
+| top | the mode (USB, CW, ...), four times the font size; at the right **RX** on green or **TX** on red |
+| frequency | the whole frequency (`2400.277.00`, or the downlink `10489.777.00` in QO-100 mode), digits 42×84 pixels |
+| fields | **QO OFF / QO-100**, **WPM**, **X ON / X OFF**, **EQ**, three times the font size |
+| bottom | the **RX** and **TX** offsets in kHz |
+
+A selected field is yellow and underlined. While it is edited it is black on yellow; for the frequency and the offsets only
+the digit under the cursor is. The equaliser screen shows **LOW**, **MID** and **HIGH**, each with a bar of ten segments and
+its level.
+
+**Wiring** (module → ESP32-S3): SDI (MOSI) → GPIO 8, SCK → 9, DC/RS → 13, RESET → 14, CS → 21 (or GND), LED → 3V3, VCC → 3V3
+(or 5 V if the module has its own regulator), GND → GND. SDO (MISO) and the touch pins (T_*) stay open. These are the OLED's
+two pins plus three: the encoder, buttons, PTT, paddle and microphone stay where they are.
+
+**How it is drawn.** Over SPI the ILI9488 takes 18-bit colour, three bytes a pixel; a frame buffer (460 KB) does not fit in the
+ESP32-S3's RAM. The screen is drawn as about twenty text boxes instead (`firmware/src/tft.c`), and only a box that changed is
+sent again, its pixels made from the font as they go out. The main loop gives the SPI peripheral 21 pixels (63 bytes) every
+25 µs tick, and the transfer runs while the loop goes on: about 0.85 Mpixel/s, a digit in a few milliseconds, the whole
+screen in 0.2 s.
+
+**If the picture is wrong** (in `firmware/src/tft.c`):
+- upside down: `MADCTL` 0x28 → 0xE8;
+- red and blue swapped: `MADCTL` 0x28 → 0x20 (or 0xE8 → 0xE0);
+- noise or nothing on long wires: `SPI_MHZ` 40 → 20 (the screen then fills at half the speed).
+
+The TFT image builds and fits (core 0 61.9 of 64 KB), but it has not yet been run on a module: the timing of the loop and the
+picture are still to be checked on the bench.
 
 ## Operation
 
@@ -170,7 +213,8 @@ toolchain, headers, ROM linker scripts and PHY library, but not its build system
 ```sh
 . ~/esp/esp-idf/export.sh
 cd firmware
-make                                  # build/rtx-sa.bin
+make                                  # build/rtx-sa.bin (ILI9488)
+make DISPLAY=oled                     # build-oled/rtx-sa.bin (SSD1306 / SH1106)
 make flash PORT=/dev/ttyACM0          # bootloader 0x0, partition table 0x8000, image 0x10000 (overwrites the flash)
 ```
 
@@ -179,10 +223,10 @@ settings live in sector `0x9000` (`nvs` partition). `esptool.py erase_region 0x9
 
 Build-time settings at the top of `firmware/src/main.c`:
 - the defaults for frequency, mode and WPM
-- `OLED_SH1106`, the display type: 1 SH1106, 0 SSD1306 (either shows, only 2 pixels apart)
+- `OLED_SH1106`, the OLED type (with `DISPLAY=oled`): 1 SH1106, 0 SSD1306 (either shows, only 2 pixels apart)
 - `XTAL_PPB`, the crystal correction, e.g. `+23000` if the carrier is 55 kHz low at 2400 MHz
 - the AM depth, the FM deviation, the SSB pilot carrier (`SSB_CARRIER`, off) and the SSB pause gate (`SSB_GATE`)
-- the thermal model (`THERMAL`, `TH_*`).
+- the thermal model (`TH_*`; switched on and off on the panel with X).
 
 To check the receiver without the display or an audio amplifier, build a debug image. While receiving, it sends the IQ around
 the station, the demodulated audio and the input level over the board's native USB port. `tools/rx_debug.py` reads them:
@@ -236,7 +280,9 @@ firmware/
   src/rx.c          receiver: NCO, filters, demodulators, AGC, PWM audio
   src/capture.c ... IQ capture and decimator (from esp32-sdr-trx)
   src/panel.c       front panel: fields, encoder, buttons, screen
+  src/tft.c         ILI9488 driver: SPI, text boxes sent a few pixels a tick
   src/oled.c        SSD1306 / SH1106 driver, non-blocking bit-banged I2C
+  src/font.c        the 5x7 font of both displays
   src/settings.c    settings record in the flash (ROM SPI flash routines)
   src/radio.c ...   radio bring-up, receiver and transmitter entry points (from esp32-sdr-trx)
   flash/            ESP-IDF bootloader and partition table
