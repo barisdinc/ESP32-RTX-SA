@@ -2,7 +2,7 @@
 
 [English](README.md) | **Türkçe**
 
-Bir ESP32-S3 geliştirme kartı, bir ekran (4" 480×320 TFT veya küçük bir OLED), bir döner enkoder, birkaç buton ve bir mikrofonla 13 cm bandı
+Bir ESP32-S3 geliştirme kartı, bir ekran (2.8" 320×240 TFT veya küçük bir OLED), bir döner enkoder, birkaç buton ve bir mikrofonla 13 cm bandı
 (2320–2450 MHz) için bir alıcı-verici kurulabiliyor. Bilgisayara ihtiyaç duymaz: flash'tan açılır ve almaya başlar.
 PTT basılı tutulduğunda **USB, LSB, AM veya FM** ses gönderir ya da **CW** anahtarlar; **CW-P**'de iambic bir paddle anahtarlar. Frekans, mod ve CW hızı ön
 panelden ayarlanır; ayarlar reset sonrasında da korunur. PTT bırakıldığında aynı imaj seçili modda alır ve sesi GPIO 18'den PWM olarak verir
@@ -61,7 +61,7 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 | Güç | her zaman çipin tam seviyesi; gücü bir zayıflatıcı ya da amfi ayarlar (bkz. Bilinen sınırlamalar) |
 | CW | 5–40 WPM, 5 ms yükselme/düşme; CW-P: GPIO 10 (dot) ve 11 (dash) üzerinde eleman hafızalı iambic A anahtarlayıcı |
 | TX ekolayzeri | LOW (500 Hz'de raf), MID (1.2 kHz'de tepe), HIGH (2 kHz'de raf), seviye 1–10: 5 düz, adım 3 dB (−12 ile +15 dB) |
-| Ekran | **ILI9488 4" 480×320 SPI TFT** (varsayılan) veya 128×64 OLED, **SH1106 (1.3") veya SSD1306 (0.96")** (`make DISPLAY=oled`, `OLED_SH1106`; I2C adresi 0x3C veya 0x3D otomatik bulunur); bkz. [ILI9488 ekran](#ili9488-ekran) |
+| Ekran | **ILI9341 2.8" 320×240 SPI TFT** (varsayılan; `make SCREEN=ili9488` ile ILI9488 4" 480×320) veya 128×64 OLED, **SH1106 (1.3") veya SSD1306 (0.96")** (`make SCREEN=oled`, `OLED_SH1106`; I2C adresi 0x3C veya 0x3D otomatik bulunur); bkz. [ILI9341 ekran](#ili9341-ekran) |
 | Kontroller | butonlu EC11 enkoder, K1 K2 K3, PTT, bir CW paddle (isteğe bağlı); kullanım [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) ile aynı |
 | Ayarlar | frekans, mod, WPM, ekolayzer, kristal kayma düzeltmesi (X), QO-100 modu ve ofsetleri flash'ta saklanır |
 | Ofsetler | ayarlı frekanstan ±999.99 kHz RX ve TX, her modda |
@@ -90,8 +90,8 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | Parça | Not |
 |---|---|
 | ESP32-S3 geliştirme kartı | ESP32-S3-DevKitC-1 veya uyumlu, WROOM-1 modüllü (PCB anten) ya da WROOM-1U (u.FL) |
-| TFT 480×320, SPI | 4" **ILI9488** modül (VCC GND CS RESET DC SDI SCK LED SDO); dokunmatik denetleyici varsa kullanılmaz |
-| veya OLED 128×64, I2C | 1.3" **SH1106** veya 0.96" **SSD1306**, 4 pinli (GND VCC SCL SDA); modüllerin kendi pull-up dirençleri var (`make DISPLAY=oled`) |
+| TFT 320×240, SPI | 2.8" **ILI9341** modül (VCC GND CS RESET DC SDI SCK LED SDO), N3B ön panelindeki gibi; dokunmatik denetleyici varsa kullanılmaz |
+| veya OLED 128×64, I2C | 1.3" **SH1106** veya 0.96" **SSD1306**, 4 pinli (GND VCC SCL SDA); modüllerin kendi pull-up dirençleri var (`make SCREEN=oled`) |
 | Döner enkoder | EC11 veya KY-040 modülü (CLK DT SW); tık başına 4 geçiş (farklıysa `panel.c` içinde `ENC_TRANSITIONS`) |
 | 4 buton | K1, K2, K3, PTT; hepsi GND'ye |
 | CW paddle (isteğe bağlı) | dot ve dash kontakları GND'ye, CW-P için |
@@ -104,11 +104,11 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | ESP32-S3 GPIO | Bağlantı | |
 |---|---|---|
 | 3V3 / GND | ekran, enkoder ve mikrofonun VCC / GND'si; TFT'nin LED'i (arka ışık) 3V3'e | her butonun diğer ucu GND'ye |
-| **8** | TFT **SDI** (MOSI) / OLED **SDA** | TFT: 40 MHz SPI; OLED: yazılımla (bit-bang) I2C |
+| **8** | TFT **SDI** (MOSI) / OLED **SDA** | TFT: 6.7 MHz SPI; OLED: yazılımla (bit-bang) I2C |
 | **9** | TFT **SCK** / OLED **SCL** | |
 | **13** | TFT **DC** (RS) | veri / komut |
 | **14** | TFT **RESET** | |
-| **21** | TFT **CS** | low tutulur (hatta tek cihaz); doğrudan GND'ye de bağlanabilir |
+| **21** | TFT **CS** | her aktarım sırasında low |
 | **5** | enkoder **CLK** (A) | ters dönüyorsa 5 ile 6'yı değiştirin |
 | **6** | enkoder **DT** (B) | |
 | **7** | enkoder **SW** (basma) | = K3 |
@@ -127,42 +127,49 @@ Bütün girişlerde dahili pull-up açıktır ve hepsi low'da aktiftir. GPIO 12 
 LNA / PA anahtarının RX'te başlaması için ona 10 kΩ'luk bir pull-down ekleyin. GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB) ve 26–37 (flash,
 PSRAM) kullanılmaz. Pinler `firmware/src/panel.h` ve `main.c` içinde `#define` olarak tanımlı.
 
-## ILI9488 ekran
+## ILI9341 ekran
 
-![ILI9488 ekranları](docs/images/ili9488-screens.png)
+![ILI9341 ekranları](docs/images/ili9341-screens.png)
 
 <sub>Firmware'in kendi çizim koduyla bilgisayarda üretildi: frekans seçiliyken alım; 1 kHz hanesi düzenlenirken; ofsetlerle
 QO-100 modu; MID yükseltilirken ekolayzer.</sub>
 
-SPI üzerinden ILI9488 denetleyicili 4" 480×320 bir modül. Alanlar ve butonlar OLED'deki gibi çalışır (bkz. Kullanım), yalnızca
-daha büyük ve renklidir:
+SPI üzerinden ILI9341 denetleyicili 2.8" 320×240 bir modül; N3B V/U/SHF & QO100 telsizinin ön panelindeki ekran. Alanlar ve
+butonlar OLED'deki gibi çalışır (bkz. Kullanım), yalnızca daha büyük ve renklidir:
 
 | Satır | Gösterir |
 |---|---|
-| üst | mod (USB, CW, ...), fontun dört katı; sağda yeşil üstünde **RX** veya kırmızı üstünde **TX** |
-| frekans | frekansın tamamı (`2400.277.00`, QO-100 modunda downlink `10489.777.00`), haneler 42×84 piksel |
-| alanlar | **QO OFF / QO-100**, **WPM**, **X ON / X OFF**, **EQ**, fontun üç katı |
+| üst | mod (USB, CW, ...), fontun üç katı; sağda yeşil üstünde **RX** veya kırmızı üstünde **TX** |
+| frekans | frekansın tamamı (`2400.277.00`, QO-100 modunda downlink `10489.777.00`), haneler 24×56 piksel |
+| alanlar | **QO OFF / QO-100**, **WPM**, **X ON / X OFF**, **EQ**, fontun iki katı |
 | alt | kHz cinsinden **RX** ve **TX** ofsetleri |
 
 Seçili alan sarı ve altı çizilidir. Düzenlenirken sarı zemin üstünde siyahtır; frekans ve ofsetlerde yalnızca imlecin
 altındaki hane. Ekolayzer ekranı **LOW**, **MID** ve **HIGH**'ı on parçalı bir çubuk ve seviyesiyle gösterir.
 
-**Bağlantı** (modül → ESP32-S3): SDI (MOSI) → GPIO 8, SCK → 9, DC/RS → 13, RESET → 14, CS → 21 (veya GND), LED → 3V3, VCC → 3V3
-(modülün kendi regülatörü varsa 5 V), GND → GND. SDO (MISO) ve dokunmatik pinleri (T_*) boş kalır. Bunlar OLED'in iki pini
-artı üç pindir: enkoder, butonlar, PTT, paddle ve mikrofon yerinde kalır.
+**Bağlantı** (modül → ESP32-S3): SDI (MOSI) → GPIO 8, SCK → 9, DC/RS → 13, RESET → 14, CS → 21, LED → 3V3, VCC → 3V3 (modülün
+kendi regülatörü varsa 5 V), GND → GND. SDO (MISO) ve dokunmatik pinleri (T_*) boş kalır. Bunlar OLED'in iki pini artı üç
+pindir: enkoder, butonlar, PTT, paddle ve mikrofon yerinde kalır. N3B ön panelinin 20 pinli J1 konnektöründe: pin 1 DC, 2 CS,
+3 MOSI, 4 SCK, 5 RESET, 6 +5 V (ekran ve arka ışık), 18–20 GND; 11–13 K1–K3 (GPIO 15, 16, 17), 14–16 enkoder A, B, basma
+(GPIO 5, 6, 7), 17 PTT (GPIO 4). Pin 8'de +12 V var: onu ve 7, 9, 10'u bağlamayın.
 
-**Nasıl çiziliyor.** ILI9488 SPI üzerinden 18 bit renk, piksel başına üç byte alır; bir ekran kopyası (460 KB) ESP32-S3'ün
-RAM'ine sığmaz. Bunun yerine ekran yaklaşık yirmi yazı kutusu olarak çizilir (`firmware/src/tft.c`) ve yalnızca değişen kutu
-yeniden gönderilir; pikselleri gönderilirken font'tan üretilir. Ana döngü her 25 µs'lik turda SPI'a 21 piksel (63 byte) verir,
-aktarım döngü devam ederken sürer: saniyede yaklaşık 0.85 milyon piksel, bir hane birkaç milisaniyede, tüm ekran 0.2 saniyede.
+**Nasıl çiziliyor.** Denetleyici SPI üzerinden 18 bit renk, piksel başına üç byte alır; bir ekran kopyası ESP32-S3'ün RAM'ine
+sığmaz. Bunun yerine ekran yaklaşık yirmi yazı kutusu olarak çizilir (`firmware/src/tft.c`) ve yalnızca değişen kutu yeniden
+gönderilir; pikselleri gönderilirken font'tan üretilir. Ana döngü, öncekiler gittikçe SPI'a 21 piksel (63 byte) verir ve
+aktarım döngü devam ederken sürer. SPI saati 6.7 MHz (80 MHz / 12): N3B panelindeki modül, konnektörü ve kablolarıyla 8 MHz'e
+kadar çalıştı, 10 MHz'te (ILI9341'in yazma sınırı) komut kaçırdı. Bir hane yaklaşık 6 ms'de, tüm ekran 0.3 saniyede çizilir.
+25 µs'lik döngü bütçesini korur: bench'te 40 MHz saatle, gönderirken ve ekran sürekli yeniden çizilirken bir tur 13.3 µs sürdü;
+6.7 MHz'te çoğu çağrı hattı hâlâ meşgul bulur ve hemen döner. CS her aktarım arasında high olur, böylece saat hattındaki bir
+parazit byte'ları kalıcı olarak kaydıramaz.
 
 **Görüntü yanlışsa** (`firmware/src/tft.c` içinde):
-- baş aşağı: `MADCTL` 0x28 → 0xE8;
-- kırmızı ve mavi yer değiştirmiş: `MADCTL` 0x28 → 0x20 (veya 0xE8 → 0xE0);
-- uzun kablolarda parazit veya boş ekran: `SPI_MHZ` 40 → 20 (ekran yarı hızda dolar).
+- baş aşağı: `MADCTL` 0xE0 → 0x20;
+- kırmızı ve mavi yer değiştirmiş: `MADCTL` 0xE0 → 0xE8;
+- siyah beyaz görünüyor: `INVERT` 1 → 0 (ters çevirmesiz bir modül);
+- parazit, eksik parçalar veya boş ekran: daha büyük `SPI_DIV`, daha kısa kablolar, ikinci bir GND kablosu.
 
-TFT imajı derleniyor ve sığıyor (core 0'da 64 KB'nin 61.9 KB'si), ama henüz bir modülde çalıştırılmadı: döngü zamanlaması ve
-görüntü bench'te kontrol edilecek.
+`make SCREEN=ili9488` bunun yerine 4" 480×320 ILI9488 modül için derler (aynı pinler, daha büyük haneler, 42×84 piksel); bu
+derleme henüz bir modülde çalıştırılmadı.
 
 ## Kullanım
 
@@ -210,8 +217,9 @@ zincirini, başlık dosyalarını, ROM linker betiklerini ve PHY kütüphanesini
 ```sh
 . ~/esp/esp-idf/export.sh
 cd firmware
-make                                  # build/rtx-sa.bin (ILI9488)
-make DISPLAY=oled                     # build-oled/rtx-sa.bin (SSD1306 / SH1106)
+make                                  # build/rtx-sa.bin (ILI9341)
+make SCREEN=ili9488                   # build-ili9488/rtx-sa.bin
+make SCREEN=oled                      # build-oled/rtx-sa.bin (SSD1306 / SH1106)
 make flash PORT=/dev/ttyACM0          # bootloader 0x0, bölüm tablosu 0x8000, imaj 0x10000 (flash'ın üzerine yazar)
 ```
 
@@ -221,7 +229,7 @@ dönülür.
 
 `firmware/src/main.c` başındaki derleme ayarları:
 - frekans, mod ve WPM'in varsayılanları
-- `OLED_SH1106`, OLED tipi (`DISPLAY=oled` ile): 1 SH1106, 0 SSD1306 (ikisi de görüntü verir, fark yalnızca 2 piksel)
+- `OLED_SH1106`, OLED tipi (`SCREEN=oled` ile): 1 SH1106, 0 SSD1306 (ikisi de görüntü verir, fark yalnızca 2 piksel)
 - `XTAL_PPB`, yani kristal düzeltmesi; örneğin taşıyıcı 2400 MHz'de 55 kHz aşağıdaysa `+23000`
 - AM derinliği, FM sapması, SSB pilot taşıyıcısı (`SSB_CARRIER`, kapalı) ve SSB duraklama kapısı (`SSB_GATE`)
 - termal model (`TH_*`; panelden X ile açılıp kapatılır).
@@ -279,7 +287,7 @@ firmware/
   src/rx.c          alıcı: NCO, filtreler, demodülatörler, AGC, PWM ses
   src/capture.c ... IQ yakalama ve desimatör (esp32-sdr-trx'ten)
   src/panel.c       ön panel: alanlar, enkoder, butonlar, ekran
-  src/tft.c         ILI9488 sürücüsü: SPI, her turda birkaç piksel gönderilen yazı kutuları
+  src/tft.c         ILI9341 / ILI9488 sürücüsü: SPI, her turda birkaç piksel gönderilen yazı kutuları
   src/oled.c        SSD1306 / SH1106 sürücüsü, beklemeyen yazılım I2C
   src/font.c        iki ekranın 5x7 fontu
   src/settings.c    flash'taki ayar kaydı (ROM SPI flash rutinleri)

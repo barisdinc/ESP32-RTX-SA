@@ -2,7 +2,7 @@
 
 **English** | [Türkçe](README.tr.md)
 
-An ESP32-S3 dev board, a display (a 4" 480×320 TFT or a small OLED), a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
+An ESP32-S3 dev board, a display (a 2.8" 320×240 TFT or a small OLED), a rotary encoder, a few buttons and a microphone make a transceiver for the 13 cm band
 (2320–2450 MHz). It works without a PC: it boots from the flash and starts receiving. Hold PTT to transmit
 **USB, LSB, AM or FM** voice, or to key **CW**; in **CW-P** an iambic paddle keys it. The front panel sets the frequency, mode and CW speed, and the settings
 survive a reset. With PTT released, the same image receives the selected mode and plays the audio as PWM on GPIO 18
@@ -61,7 +61,7 @@ MAX9814 microphone module, buttons.</sub></p>
 | Power | always the full level of the chip; an attenuator or the amplifier sets the power (see Known limitations) |
 | CW | 5–40 WPM, 5 ms rise and fall; CW-P: iambic A keyer with an element memory on GPIO 10 (dot) and 11 (dash) |
 | TX equaliser | LOW (shelf at 500 Hz), MID (peak at 1.2 kHz), HIGH (shelf at 2 kHz), levels 1–10: 5 is flat, 3 dB a step (−12 to +15 dB) |
-| Display | **ILI9488 4" 480×320 SPI TFT** (the default), or a 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")** (`make DISPLAY=oled`, `OLED_SH1106`; found at I2C address 0x3C or 0x3D); see [ILI9488 display](#ili9488-display) |
+| Display | **ILI9341 2.8" 320×240 SPI TFT** (the default; ILI9488 4" 480×320 with `make SCREEN=ili9488`), or a 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")** (`make SCREEN=oled`, `OLED_SH1106`; found at I2C address 0x3C or 0x3D); see [ILI9341 display](#ili9341-display) |
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT, a CW paddle (optional); operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
 | Settings | frequency, mode, WPM, equaliser, crystal drift correction (X), QO-100 mode and its offsets are kept in the flash |
 | Offsets | RX and TX of ±999.99 kHz from the dial, in every mode |
@@ -90,8 +90,8 @@ with an instrumented build.
 | Part | Notes |
 |---|---|
 | ESP32-S3 dev board | ESP32-S3-DevKitC-1 or a compatible board with a WROOM-1 module (PCB antenna) or WROOM-1U (u.FL) |
-| TFT 480×320, SPI | 4" **ILI9488** module (VCC GND CS RESET DC SDI SCK LED SDO); the touch controller, if there is one, is not used |
-| or OLED 128×64, I2C | 1.3" **SH1106** or 0.96" **SSD1306**, 4 pins (GND VCC SCL SDA); the modules have their own pull-ups (`make DISPLAY=oled`) |
+| TFT 320×240, SPI | 2.8" **ILI9341** module (VCC GND CS RESET DC SDI SCK LED SDO), as in the N3B front panel; the touch controller, if there is one, is not used |
+| or OLED 128×64, I2C | 1.3" **SH1106** or 0.96" **SSD1306**, 4 pins (GND VCC SCL SDA); the modules have their own pull-ups (`make SCREEN=oled`) |
 | Rotary encoder | EC11 or a KY-040 module (CLK DT SW); 4 transitions per detent (`ENC_TRANSITIONS` in `panel.c` for others) |
 | 4 push buttons | K1, K2, K3, PTT, each to GND |
 | CW paddle (optional) | dot and dash contacts to GND, for CW-P |
@@ -104,11 +104,11 @@ with an instrumented build.
 | ESP32-S3 GPIO | Connects to | |
 |---|---|---|
 | 3V3 / GND | VCC / GND of the display, encoder and microphone; the TFT's LED (backlight) to 3V3 | the other side of every button goes to GND |
-| **8** | TFT **SDI** (MOSI) / OLED **SDA** | TFT: SPI at 40 MHz; OLED: bit-banged I2C |
+| **8** | TFT **SDI** (MOSI) / OLED **SDA** | TFT: SPI at 6.7 MHz; OLED: bit-banged I2C |
 | **9** | TFT **SCK** / OLED **SCL** | |
 | **13** | TFT **DC** (RS) | data / command |
 | **14** | TFT **RESET** | |
-| **21** | TFT **CS** | held low (the only device on the bus); may also go straight to GND |
+| **21** | TFT **CS** | low during each transfer |
 | **5** | encoder **CLK** (A) | swap 5 and 6 if it turns the wrong way |
 | **6** | encoder **DT** (B) | |
 | **7** | encoder **SW** (push) | = K3 |
@@ -127,44 +127,51 @@ All inputs use the internal pull-ups and are active low. GPIO 12 floats for a fe
 LNA / PA switch a 10 kΩ pull-down so that it starts in RX. GPIO 0, 3, 45 and 46 (strapping pins), 19 and 20 (USB) and 26–37
 (flash, PSRAM) are not used. Pins are `#define`s in `firmware/src/panel.h` and `main.c`.
 
-## ILI9488 display
+## ILI9341 display
 
-![ILI9488 screens](docs/images/ili9488-screens.png)
+![ILI9341 screens](docs/images/ili9341-screens.png)
 
 <sub>Rendered on a PC from the firmware's own drawing code: receiving with the frequency selected; the 1 kHz digit being
 edited; QO-100 mode with offsets; the equaliser with MID being raised.</sub>
 
-A 4" 480×320 module with an ILI9488 controller on SPI. The fields and buttons work as on the OLED (see Operation), only larger
-and in colour:
+A 2.8" 320×240 module with an ILI9341 controller on SPI, the one in the N3B V/U/SHF & QO100 transceiver's front panel. The
+fields and buttons work as on the OLED (see Operation), only larger and in colour:
 
 | Row | Shows |
 |---|---|
-| top | the mode (USB, CW, ...), four times the font size; at the right **RX** on green or **TX** on red |
-| frequency | the whole frequency (`2400.277.00`, or the downlink `10489.777.00` in QO-100 mode), digits 42×84 pixels |
-| fields | **QO OFF / QO-100**, **WPM**, **X ON / X OFF**, **EQ**, three times the font size |
+| top | the mode (USB, CW, ...), three times the font size; at the right **RX** on green or **TX** on red |
+| frequency | the whole frequency (`2400.277.00`, or the downlink `10489.777.00` in QO-100 mode), digits 24×56 pixels |
+| fields | **QO OFF / QO-100**, **WPM**, **X ON / X OFF**, **EQ**, twice the font size |
 | bottom | the **RX** and **TX** offsets in kHz |
 
 A selected field is yellow and underlined. While it is edited it is black on yellow; for the frequency and the offsets only
 the digit under the cursor is. The equaliser screen shows **LOW**, **MID** and **HIGH**, each with a bar of ten segments and
 its level.
 
-**Wiring** (module → ESP32-S3): SDI (MOSI) → GPIO 8, SCK → 9, DC/RS → 13, RESET → 14, CS → 21 (or GND), LED → 3V3, VCC → 3V3
-(or 5 V if the module has its own regulator), GND → GND. SDO (MISO) and the touch pins (T_*) stay open. These are the OLED's
-two pins plus three: the encoder, buttons, PTT, paddle and microphone stay where they are.
+**Wiring** (module → ESP32-S3): SDI (MOSI) → GPIO 8, SCK → 9, DC/RS → 13, RESET → 14, CS → 21, LED → 3V3, VCC → 3V3 (or 5 V
+if the module has its own regulator), GND → GND. SDO (MISO) and the touch pins (T_*) stay open. These are the OLED's two pins
+plus three: the encoder, buttons, PTT, paddle and microphone stay where they are. On the N3B front panel's 20-pin header J1:
+pin 1 DC, 2 CS, 3 MOSI, 4 SCK, 5 RESET, 6 +5 V (display and backlight), 18–20 GND; 11–13 K1–K3 (GPIO 15, 16, 17), 14–16
+encoder A, B, push (GPIO 5, 6, 7), 17 PTT (GPIO 4). Pin 8 carries +12 V: leave it, and 7, 9 and 10, unconnected.
 
-**How it is drawn.** Over SPI the ILI9488 takes 18-bit colour, three bytes a pixel; a frame buffer (460 KB) does not fit in the
+**How it is drawn.** Over SPI the controller takes 18-bit colour, three bytes a pixel; a frame buffer does not fit in the
 ESP32-S3's RAM. The screen is drawn as about twenty text boxes instead (`firmware/src/tft.c`), and only a box that changed is
-sent again, its pixels made from the font as they go out. The main loop gives the SPI peripheral 21 pixels (63 bytes) every
-25 µs tick, and the transfer runs while the loop goes on: about 0.85 Mpixel/s, a digit in a few milliseconds, the whole
-screen in 0.2 s.
+sent again, its pixels made from the font as they go out. The main loop hands the SPI peripheral 21 pixels (63 bytes) when
+the previous ones are out, and the transfer runs while the loop goes on. The SPI clock is 6.7 MHz (80 MHz / 12): the module
+on the N3B panel, through its header and wires, worked up to 8 MHz and lost commands at 10 MHz (the ILI9341's rated write
+clock). A digit takes about 6 ms, the whole screen 0.3 s. The 25 µs loop keeps its budget: measured on the bench with a 40 MHz
+clock, transmitting and redrawing the screen all the time, a pass took 13.3 µs; at 6.7 MHz most calls find the bus still busy
+and return at once. CS goes high between transfers, so a glitch on the clock line cannot shift
+the bytes for good.
 
 **If the picture is wrong** (in `firmware/src/tft.c`):
-- upside down: `MADCTL` 0x28 → 0xE8;
-- red and blue swapped: `MADCTL` 0x28 → 0x20 (or 0xE8 → 0xE0);
-- noise or nothing on long wires: `SPI_MHZ` 40 → 20 (the screen then fills at half the speed).
+- upside down: `MADCTL` 0xE0 → 0x20;
+- red and blue swapped: `MADCTL` 0xE0 → 0xE8;
+- black shown as white: `INVERT` 1 → 0 (a module without the inversion);
+- noise, missing parts or nothing: a larger `SPI_DIV`, shorter wires, a second ground wire.
 
-The TFT image builds and fits (core 0 61.9 of 64 KB), but it has not yet been run on a module: the timing of the loop and the
-picture are still to be checked on the bench.
+`make SCREEN=ili9488` builds for a 4" 480×320 ILI9488 module instead (the same pins, larger digits, 42×84 pixels); that build
+has not been run on a module yet.
 
 ## Operation
 
@@ -213,8 +220,9 @@ toolchain, headers, ROM linker scripts and PHY library, but not its build system
 ```sh
 . ~/esp/esp-idf/export.sh
 cd firmware
-make                                  # build/rtx-sa.bin (ILI9488)
-make DISPLAY=oled                     # build-oled/rtx-sa.bin (SSD1306 / SH1106)
+make                                  # build/rtx-sa.bin (ILI9341)
+make SCREEN=ili9488                   # build-ili9488/rtx-sa.bin
+make SCREEN=oled                      # build-oled/rtx-sa.bin (SSD1306 / SH1106)
 make flash PORT=/dev/ttyACM0          # bootloader 0x0, partition table 0x8000, image 0x10000 (overwrites the flash)
 ```
 
@@ -223,7 +231,7 @@ settings live in sector `0x9000` (`nvs` partition). `esptool.py erase_region 0x9
 
 Build-time settings at the top of `firmware/src/main.c`:
 - the defaults for frequency, mode and WPM
-- `OLED_SH1106`, the OLED type (with `DISPLAY=oled`): 1 SH1106, 0 SSD1306 (either shows, only 2 pixels apart)
+- `OLED_SH1106`, the OLED type (with `SCREEN=oled`): 1 SH1106, 0 SSD1306 (either shows, only 2 pixels apart)
 - `XTAL_PPB`, the crystal correction, e.g. `+23000` if the carrier is 55 kHz low at 2400 MHz
 - the AM depth, the FM deviation, the SSB pilot carrier (`SSB_CARRIER`, off) and the SSB pause gate (`SSB_GATE`)
 - the thermal model (`TH_*`; switched on and off on the panel with X).
@@ -280,7 +288,7 @@ firmware/
   src/rx.c          receiver: NCO, filters, demodulators, AGC, PWM audio
   src/capture.c ... IQ capture and decimator (from esp32-sdr-trx)
   src/panel.c       front panel: fields, encoder, buttons, screen
-  src/tft.c         ILI9488 driver: SPI, text boxes sent a few pixels a tick
+  src/tft.c         ILI9341 / ILI9488 driver: SPI, text boxes sent a few pixels a tick
   src/oled.c        SSD1306 / SH1106 driver, non-blocking bit-banged I2C
   src/font.c        the 5x7 font of both displays
   src/settings.c    settings record in the flash (ROM SPI flash routines)
