@@ -223,7 +223,8 @@ cd firmware
 make                                  # build/rtx-sa.bin (ILI9341)
 make SCREEN=ili9488                   # build-ili9488/rtx-sa.bin
 make SCREEN=oled                      # build-oled/rtx-sa.bin (SSD1306 / SH1106)
-make flash PORT=/dev/ttyACM0          # bootloader 0x0, partition table 0x8000, image 0x10000 (overwrites the flash)
+make flash PORT=/dev/ttyACM0          # bootloader 0x0, partition table 0x8000, image 0x10000, TFT start-up logo 0x110000
+                                      # (tools/splash.py, needs Python with Pillow; overwrites the flash)
 ```
 
 Later updates only need the image: `esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x10000 build/rtx-sa.bin`. The

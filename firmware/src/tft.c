@@ -19,6 +19,7 @@
 #include "soc/soc.h"
 #include "soc/spi_reg.h"
 #include "soc/system_reg.h"
+#include "esp_rom_spiflash.h"
 
 #define SPI 2         /* GP-SPI2 */
 #define SPI_DIV 12u   /* SPI clock 80 MHz / SPI_DIV: 6.7 MHz (a 4" module through the N3B panel board worked up to 8, not at 10) */
@@ -178,6 +179,47 @@ void tft_init(unsigned mosi, unsigned sck, unsigned dc, unsigned rst, unsigned c
         if (init[i].c == 0x01 || init[i].c == 0x11)
             delay_us(150000);
     }
+}
+
+uint32_t rom_Cache_Suspend_ICache(void);
+void Cache_Resume_ICache(uint32_t autoload);
+uint32_t rom_Cache_Suspend_DCache(void);
+void Cache_Resume_DCache(uint32_t autoload);
+
+static bool flash_read(uint32_t address, uint32_t *to, unsigned n)
+{
+    uint32_t i = rom_Cache_Suspend_ICache(), d = rom_Cache_Suspend_DCache();
+    bool ok = esp_rom_spiflash_read(address, to, n) == ESP_ROM_SPIFLASH_RESULT_OK;
+    Cache_Resume_DCache(d);
+    Cache_Resume_ICache(i);
+    return ok;
+}
+
+bool tft_picture(uint32_t address)
+{
+    uint32_t row[TFT_W * 3 / 4]; /* one row of pixels, 3 bytes each */
+    if (!flash_read(address, row, 8) || row[0] != 0x784C5053u /* "SPLx" */ || row[1] != (TFT_W | (uint32_t)TFT_H << 16))
+        return false;
+    const uint8_t w0[4] = {0, 0, (TFT_W - 1) >> 8, (TFT_W - 1) & 255}, w1[4] = {0, 0, (TFT_H - 1) >> 8, (TFT_H - 1) & 255};
+    command(0x2A, w0, 4);
+    command(0x2B, w1, 4);
+    command(0x2C, 0, 0);
+    for (unsigned y = 0; y < TFT_H; y++) {
+        if (!flash_read(address + 8 + y * sizeof(row), row, sizeof(row)))
+            return false;
+        const uint8_t *p = (const uint8_t *)row;
+        for (unsigned at = 0; at < sizeof(row); at += 3 * PIXELS) {
+            uint32_t w[16];
+            uint8_t *b = (uint8_t *)w;
+            unsigned n = sizeof(row) - at < 3 * PIXELS ? sizeof(row) - at : 3 * PIXELS;
+            for (unsigned i = 0; i < n; i++)
+                b[i] = p[at + i];
+            spi_start(true, w, n);
+            while (spi_busy()) {
+            }
+        }
+    }
+    return true;
 }
 
 void tft_text(unsigned id, unsigned x, unsigned y, unsigned len, const char *s, unsigned sx, unsigned sy, uint32_t fg, uint32_t bg,

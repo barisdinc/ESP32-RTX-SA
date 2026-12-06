@@ -15,6 +15,7 @@
 #define DEBOUNCE_TICKS (TICK_HZ / 50)      /* 20 ms */
 #define LONG_TICKS (TICK_HZ * 8 / 10)       /* K2 held 0.8 s: cancel */
 #define REDRAW_TICKS (TICK_HZ / 20)         /* at most 20 screens a second */
+#define SPLASH_TICKS (TICK_HZ * 5)          /* the start-up logo: 5 s */
 #define BUS_STEPS 4u                        /* I2C steps a tick, about 7 us */
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
@@ -624,6 +625,8 @@ void panel_init(bool sh1106)
 #if PANEL_TFT
     (void)sh1106;
     tft_init(PANEL_TFT_MOSI, PANEL_TFT_SCK, PANEL_TFT_DC, PANEL_TFT_RST, PANEL_TFT_CS);
+    if (tft_picture(PANEL_SPLASH_ADDR))
+        ui.wait = SPLASH_TICKS; /* the logo stays while the radio starts; the first screen follows it */
 #else
     oled_init(PANEL_SDA, PANEL_SCL, sh1106);
 #endif

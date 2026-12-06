@@ -34,6 +34,10 @@ void tft_init(unsigned mosi, unsigned sck, unsigned dc, unsigned rst, unsigned c
 void tft_text(unsigned id, unsigned x, unsigned y, unsigned len, const char *s, unsigned sx, unsigned sy, uint32_t fg, uint32_t bg,
               unsigned flags, unsigned inv);
 
+/* Blocking, before the receiver starts (it uses the ROM's flash routines): the picture at `address` in the flash, as
+ * tools/splash.py makes it, over the whole screen. False, and nothing drawn, if there is none of the screen's size there. */
+bool tft_picture(uint32_t address);
+
 /* Fills the whole screen with `color` before anything else, and hides every slot until it is set again (a new screen). */
 void tft_clear(uint32_t color);
 

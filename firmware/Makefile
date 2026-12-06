@@ -98,6 +98,13 @@ LINKER_SCRIPTS := -T $(MEMORY_LD) -T $(ROM_LD)/esp32s3.rom.ld -T $(BUILD)/rom-li
 	-T $(IDF)/soc/esp32s3/ld/esp32s3.peripherals.ld
 LIBRARIES := $(IDF)/esp_phy/lib/esp32s3/libphy.a -lgcc
 
+# The start-up logo (TFT only), written to the flash after the partitions by `make flash` (needs Python with Pillow).
+SPLASH_ADDR := 0x110000
+SPLASH_SIZE := $(if $(filter ili9488,$(SCREEN)),480 320,320 240)
+SPLASH := $(if $(filter oled,$(SCREEN)),,$(BUILD)/splash.bin)
+# The first of these with Pillow (ESP-IDF's environment puts its own Python, without it, first on the path).
+PYTHON ?= $(firstword $(foreach p,python3 /usr/bin/python3,$(shell $(p) -c 'import PIL' 2>/dev/null && echo $(p))) python3)
+
 .PHONY: all clean flash
 .DEFAULT_GOAL := all
 all: $(BUILD)/rtx-sa.bin
@@ -140,10 +147,14 @@ $(BUILD)/rtx-sa.elf: $(OBJECTS) $(BUILD)/rom-libc.ld $(MEMORY_LD)
 $(BUILD)/rtx-sa.bin: $(BUILD)/rtx-sa.elf
 	$(ESPTOOL) --chip esp32s3 elf2image $< -o $@
 
-# Bootloader, partition table and image. The settings live in the first sector of the `nvs` partition (0x9000).
-flash: $(BUILD)/rtx-sa.bin
+$(BUILD)/splash.bin: tools/splash.py tools/splash.jpeg | $(BUILD)
+	$(PYTHON) tools/splash.py $(SPLASH_SIZE) $@
+
+# Bootloader, partition table, image and logo. The settings live in the first sector of the `nvs` partition (0x9000).
+flash: $(BUILD)/rtx-sa.bin $(SPLASH)
 	$(ESPTOOL) --chip esp32s3 --port $(PORT) write_flash --flash_mode dio --flash_freq 80m --flash_size detect \
-		0x0 flash/bootloader.bin 0x8000 flash/partition-table.bin 0x10000 $(BUILD)/rtx-sa.bin
+		0x0 flash/bootloader.bin 0x8000 flash/partition-table.bin 0x10000 $(BUILD)/rtx-sa.bin \
+		$(if $(SPLASH),$(SPLASH_ADDR) $(SPLASH))
 
 $(BUILD) $(BUILD)/sdk:
 	mkdir -p $@

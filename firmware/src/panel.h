@@ -32,6 +32,7 @@
 #define PANEL_TFT_DC 13  /* DC / RS */
 #define PANEL_TFT_RST 14 /* RESET */
 #define PANEL_TFT_CS 21  /* CS */
+#define PANEL_SPLASH_ADDR 0x110000u /* the start-up logo in the flash, after the partitions (Makefile, tools/splash.py) */
 
 enum panel_state { PANEL_RX, PANEL_TX }; /* what the radio is doing, shown top right */
 

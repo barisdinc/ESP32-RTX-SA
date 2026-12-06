@@ -220,7 +220,8 @@ cd firmware
 make                                  # build/rtx-sa.bin (ILI9341)
 make SCREEN=ili9488                   # build-ili9488/rtx-sa.bin
 make SCREEN=oled                      # build-oled/rtx-sa.bin (SSD1306 / SH1106)
-make flash PORT=/dev/ttyACM0          # bootloader 0x0, bölüm tablosu 0x8000, imaj 0x10000 (flash'ın üzerine yazar)
+make flash PORT=/dev/ttyACM0          # bootloader 0x0, bölüm tablosu 0x8000, imaj 0x10000, TFT açılış logosu 0x110000
+                                      # (tools/splash.py, Pillow'lu Python gerekir; flash'ın üzerine yazar)
 ```
 
 Sonraki güncellemelerde sadece imajı yazmak yeterli: `esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x10000
