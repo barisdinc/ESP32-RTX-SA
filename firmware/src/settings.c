@@ -7,7 +7,10 @@
 #include "esp_rom_spiflash.h"
 
 #define SECTOR_ADDRESS 0x9000u /* the first sector of the `nvs` partition of the partition table in flash/ */
-#define MAGIC 0x35585452u      /* "RTX5": RTX4 had no CW-P mode, RTX3 no equaliser, RTX2 an output level and a display type */
+#define MAGIC 0x36585452u      /* "RTX6": RTX5 had no thermal switch, RTX4 no CW-P mode, RTX3 no equaliser, RTX2 an output level
+                                  * and a display type */
+#define MAGIC_RTX5 0x35585452u /* read as RTX6 with the thermal switch on */
+_Static_assert(sizeof(struct settings) == 20, "RTX5 and RTX6 share the record layout");
 
 struct record {
     uint32_t magic;
@@ -34,7 +37,7 @@ static uint32_t checksum(const struct record *r)
 static bool valid(const struct settings *s)
 {
     return s->dial_hz >= DIAL_MIN_HZ && s->dial_hz <= DIAL_MAX_HZ && s->mode < MODE_COUNT && s->wpm >= WPM_MIN &&
-           s->wpm <= WPM_MAX && s->qo100 <= 1 && s->eq[0] >= 1 && s->eq[0] <= EQ_MAX && s->eq[1] >= 1 &&
+           s->wpm <= WPM_MAX && s->qo100 <= 1 && s->thermal <= 1 && s->eq[0] >= 1 && s->eq[0] <= EQ_MAX && s->eq[1] >= 1 &&
            s->eq[1] <= EQ_MAX && s->eq[2] >= 1 && s->eq[2] <= EQ_MAX && s->rx_off_hz >= -OFFSET_MAX_HZ &&
            s->rx_off_hz <= OFFSET_MAX_HZ && s->tx_off_hz >= -OFFSET_MAX_HZ && s->tx_off_hz <= OFFSET_MAX_HZ;
 }
@@ -47,7 +50,13 @@ void settings_load(const struct settings *defaults)
     esp_rom_spiflash_result_t ok = esp_rom_spiflash_read(SECTOR_ADDRESS, (uint32_t *)&r, sizeof(r));
     Cache_Resume_DCache(d);
     Cache_Resume_ICache(i);
-    if (ok == ESP_ROM_SPIFLASH_RESULT_OK && r.magic == MAGIC && r.check == checksum(&r) && valid(&r.s))
+    if (ok != ESP_ROM_SPIFLASH_RESULT_OK || r.check != checksum(&r))
+        return;
+    if (r.magic == MAGIC_RTX5) /* the same layout, the thermal switch in what was padding: kept, with the switch on */
+        r.s.thermal = 1;
+    else if (r.magic != MAGIC)
+        return;
+    if (valid(&r.s))
         settings = r.s;
 }
 

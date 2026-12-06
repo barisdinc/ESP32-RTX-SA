@@ -9,8 +9,7 @@
  *                    gap without a paddle
  *   front panel      display, encoder and buttons (panel.c): frequency, mode, CW speed, QO-100 and the TX equaliser.
  *                    The transmitter always runs at full level (an amplifier or attenuator sets the power)
- *   QO-100 tuning    (a setting) PTT held sends QO_SEND_TICKS of carrier, then listens for QO_LISTEN_TICKS, and again: the
- *                    satellite's return of each send arrives about 250 ms after it
+ *   QO-100           (a setting) the screen shows the downlink frequency; PTT transmits in the selected mode as usual
  *   RX/TX            TR_GPIO is high while transmitting (an external LNA / PA switch), and the board's RGB LED is green while
  *                    receiving and red while transmitting
  *   offsets          in every mode the radio transmits at dial + tx_off_hz and receives at dial + rx_off_hz (e.g. the error of an
@@ -80,8 +79,8 @@
 
 /* Thermal drift correction, as espdr-tx --thermal sensor --drift 210 (esp32-sdr-trx: src/espdr/thermal.py, radio_tx_run()). The model
  * numbers are espdr.thermal.DEFAULT (board 1 of esp32-sdr-trx); a board's own fit (scripts/drift/fit_thermal.py there) goes here.
- * Set XTAL_PPB again when you change them. */
-#define THERMAL 1              /* 0 = off */
+ * Set XTAL_PPB again when you change them. Switched by the X field of the panel (settings.thermal, on by default): off for a board
+ * fed from a GPSDO instead of its crystal. */
 #define DRIFT_HZ 210.0f        /* switch-on step that decays within a second (espdr-tx --drift) */
 #define TH_T0 47.09f           /* turning point of the crystal, C on the chip's sensor scale */
 #define TH_K 19.47f            /* Hz per C^2 at 2350 MHz */
@@ -103,8 +102,6 @@
 #define DEBOUNCE_TICKS 800u                        /* 20 ms */
 #define PADDLE_DEBOUNCE_TICKS 200u                 /* 5 ms */
 #define RETRY_TICKS TICK_HZ                        /* retune after a failed tune once a second */
-#define QO_SEND_TICKS (TICK_HZ / 5)                /* QO-100 tuning: 200 ms of carrier, over before its return (~250 ms) starts */
-#define QO_LISTEN_TICKS (TICK_HZ * 4 / 5)          /* then 800 ms of listening */
 
 #define Q4_PER_RADIAN 222.52f /* TICK_HZ / (2 pi) / (30 MHz / 65536 / 16) */
 #define MAX_Q4 ((TX_MAX_STEPS - 2) * 16)
@@ -112,7 +109,7 @@
 
 /* ---- frequency ----------------------------------------------------------------------------------------------------- */
 
-/* Where the radio transmits and receives: the dial, moved by the offsets in QO-100 mode. */
+/* Where the radio transmits and receives: the dial, moved by the offsets. */
 static uint32_t tx_hz(void) { return settings.dial_hz + settings.tx_off_hz; }
 static uint32_t rx_hz(void) { return settings.dial_hz + settings.rx_off_hz; }
 
@@ -424,8 +421,10 @@ static void thermal_update(void)
 /* At the start of a transmission (carrier off): read the sensor, start the clock. The sensor shares the SAR ADC with the microphone. */
 static void thermal_start(void)
 {
-    if (!THERMAL)
+    if (!settings.thermal) {
+        thermal_q16 = 0;
         return;
+    }
     th.start_c = chip_temperature();
     mic_init();
     th.ec = th.ex = th.ee = th.ed = 1;
@@ -435,7 +434,7 @@ static void thermal_start(void)
 
 static void thermal_tick(void)
 {
-    if (!THERMAL || ++th.ticks < THERMAL_TICKS)
+    if (!settings.thermal || ++th.ticks < THERMAL_TICKS)
         return;
     th.ticks = 0;
     th.ec *= decay(TH_TAU_CHIP);
@@ -505,8 +504,8 @@ static unsigned cw_gain(unsigned full, uint32_t ticks)
 
 enum state { IDLE, KEYER, TX }; /* IDLE: receiving; KEYER: CW-P from the paddle */
 
-/* CW and CW-P transmit a plain carrier with PTT, as does QO-100 tuning in every mode. */
-static bool carrier_mode(void) { return settings.mode == MODE_CW || settings.mode == MODE_CWP || settings.qo100; }
+/* CW and CW-P transmit a plain carrier with PTT. */
+static bool carrier_mode(void) { return settings.mode == MODE_CW || settings.mode == MODE_CWP; }
 
 /* The receiver's mode: CW-P is received as CW. */
 static unsigned rx_mode(void) { return settings.mode == MODE_CWP ? MODE_CW : settings.mode; }
@@ -516,7 +515,6 @@ static unsigned rx_mode(void) { return settings.mode == MODE_CWP ? MODE_CW : set
 static struct button ptt = {.gpio = PTT_GPIO}, dot = {.gpio = DOT_GPIO}, dash = {.gpio = DASH_GPIO};
 static bool save_pending;
 static uint32_t rx_lo_hz;
-static uint32_t listen_ticks; /* QO-100 tuning: listening left before the next send while PTT is held; 0: no limit */
 
 /* A paddle contact is closed in CW-P. */
 static bool paddle(void) { return settings.mode == MODE_CWP && (dot.down || dash.down); }
@@ -535,17 +533,11 @@ static void rx_tick(void)
     /* A confirmed change is saved, and the receiver restarts with it (the mode filter is designed outside a run). */
     bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(rx_hz()) - rx_lo_hz), rx_mode());
     save_pending |= (ev & PANEL_SAVE) != 0;
-    if (listen_ticks) {
-        if (!ptt.down)
-            listen_ticks = 0; /* released: receive on */
-        else
-            listen_ticks--; /* at 0 the next send starts */
-    }
-    if ((ptt.down && !listen_ticks) || paddle() || save_pending || retune)
+    if (ptt.down || paddle() || save_pending || retune)
         rx_stop();
 }
 
-/* Receives until PTT (in QO-100 tuning: the end of the listening), a paddle in CW-P, a save or a retune outside the passband; the LO sits
+/* Receives until PTT, a paddle in CW-P, a save or a retune outside the passband; the LO sits
  * RX_LO_OFFSET_HZ below the receive frequency. */
 static void receive(void)
 {
@@ -563,7 +555,7 @@ static void receive(void)
 void app_main(void)
 {
     static const struct settings defaults = {
-        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM, .eq = {EQ_FLAT, EQ_FLAT, EQ_FLAT}};
+        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM, .eq = {EQ_FLAT, EQ_FLAT, EQ_FLAT}, .thermal = 1};
     platform_init();
     settings_load(&defaults);
     radio_init();
@@ -597,9 +589,9 @@ void app_main(void)
                 save_pending = false;
                 settings_save();
             }
-            if ((!ptt.down || listen_ticks) && !paddle())
+            if (!ptt.down && !paddle())
                 receive();
-            if (ptt.down && !listen_ticks) {
+            if (ptt.down) {
                 state = TX;
                 tx_ticks = 0;
                 fade = 0;
@@ -696,7 +688,7 @@ void app_main(void)
             break;
         case TX:
             thermal_tick();
-            if (!ptt.down || (settings.qo100 && tx_ticks >= QO_SEND_TICKS)) {
+            if (!ptt.down) {
                 if (carrier_mode() && keyed && fade < RAMP_TICKS) { /* key up: the falling edge first */
                     emit(cw_gain(full, RAMP_TICKS - ++fade), 0);
                     break;
@@ -705,8 +697,6 @@ void app_main(void)
 #if RX_DEBUG
                 rx_debug_mark = cpu_cycles();
 #endif
-                if (settings.qo100 && ptt.down)
-                    listen_ticks = QO_LISTEN_TICKS;
                 state = IDLE;
                 break;
             }

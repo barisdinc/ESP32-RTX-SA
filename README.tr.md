@@ -63,10 +63,10 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 | TX ekolayzeri | LOW (500 Hz'de raf), MID (1.2 kHz'de tepe), HIGH (2 kHz'de raf), seviye 1–10: 5 düz, adım 3 dB (−12 ile +15 dB) |
 | Ekran | 128×64 OLED, **SH1106 (1.3") veya SSD1306 (0.96")**, derlemede seçilir (`OLED_SH1106`); I2C adresi 0x3C veya 0x3D otomatik bulunur |
 | Kontroller | butonlu EC11 enkoder, K1 K2 K3, PTT, bir CW paddle (isteğe bağlı); kullanım [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) ile aynı |
-| Ayarlar | frekans, mod, WPM, ekolayzer, QO-100 modu ve ofsetleri flash'ta saklanır |
+| Ayarlar | frekans, mod, WPM, ekolayzer, kristal kayma düzeltmesi (X), QO-100 modu ve ofsetleri flash'ta saklanır |
 | Ofsetler | ayarlı frekanstan ±999.99 kHz RX ve TX, her modda |
-| QO-100 ayarı | ekranda downlink görünür (frekans + 8089.5 MHz); PTT 200 ms taşıyıcı gönderir, 800 ms dinler, tekrar eder |
-| Frekans kararlılığı | esp32-sdr-trx'in termal kayma düzeltmesi (çip üstü sıcaklık sensörü ve kristal modeli); kristal hatası derleme sırasında girilir |
+| QO-100 | ekranda downlink görünür (frekans + 8089.5 MHz); PTT seçili modda her zamanki gibi gönderir |
+| Frekans kararlılığı | esp32-sdr-trx'in termal kayma düzeltmesi (çip üstü sıcaklık sensörü ve kristal modeli), GPSDO referansı için panelden (X) kapatılır; kristal hatası derleme sırasında girilir |
 | Alıcı | USB, LSB, CW, AM, FM (havada yalnızca USB denendi); 250 ksps IQ, LO frekansın 50 kHz altında, AGC, GPIO 18'den PWM ses |
 | RX/TX | gönderirken GPIO 12 high, harici LNA ve PA için; RGB LED RX'te yeşil, TX'te kırmızı |
 | Bilgisayar | gerekmez. İmaj flash'tan açılır; USB sadece imajı yazmak için kullanılır |
@@ -144,23 +144,22 @@ Açılışta telsiz PTT'ye, CW-P'de ise bir paddle koluna basılana kadar alır 
   aralarında bir noktalık boşluk. İki kol birlikte sıkılınca nokta ve çizgi sırayla gelir. Paddle'sız bir kelime arası (yedi nokta)
   geçince telsiz yeniden alıma döner. PTT yine düz taşıyıcıyı anahtarlar.
 - **WPM.** 5–40.
+- **X ON / X OFF.** Kristalin termal kayma düzeltmesi, varsayılan olarak açık. Kartın 40 MHz'i kristal yerine bir GPSDO'dan
+  geliyorsa kapatın: o zaman referans çipin sıcaklığıyla kaymaz.
 - **EQ.** K3 ekolayzer ekranını açar: **LOW**, **MID** ve **HIGH**, her biri 1–10 arası, bir çubukla. Mikrofonun sesini AGC'den
   önce şekillendirir, toplam seviye değişmez. Üstteki **EQ** üzerinde K3 ya da K2'yi basılı tutmak ana ekrana döndürür.
-- **QO OFF / QO-100.** QO-100 ayar modu, aşağıya bakın.
+- **QO OFF / QO-100.** QO-100 modu, aşağıya bakın.
 - **RX, TX.** kHz cinsinden alma ve gönderme ofsetleri, her modda: telsiz ayarlı frekans artı RX'te alır, artı TX'te gönderir. K1 ve K2 imleci 100 kHz ile 10 Hz haneleri arasında
   gezdirir.
 
-### QO-100 ayar modu
+### QO-100 modu
 
 Uydudan dönen kendi sinyalinizi duymak için downlink'in (10489.5–10490 MHz) karta 2.4 GHz'de ulaşması gerekir; örneğin yerel
 osilatörü 8089.5 MHz'e değiştirilmiş bir LNB ile. **QO-100** seçiliyken:
 
 - Ekrandaki frekans downlink'tir: ayarlı frekans artı 8089.5 MHz (2400.277 MHz için `10489.777.00`).
 - **RX** ofseti LNB osilatörünün hatasını, **TX** ofseti kartın kristal hatasını karşılar (ofsetler her modda geçerlidir).
-- PTT basılı tutulduğunda 200 ms düz taşıyıcı gönderir (her modda), sonra 800 ms dinler ve tekrarlar. Her gönderimin dönüşü,
-  başlangıcından yaklaşık 250 ms sonra, dinleme süresinin içinde gelir. PTT bırakılınca kart her zamanki gibi alır.
-
-Süreler `firmware/src/main.c` içindeki `QO_SEND_TICKS` ve `QO_LISTEN_TICKS`'tir.
+- PTT diğer modlardaki gibi seçili modda gönderir; bırakılınca kart alır.
 
 ## Derleme ve yükleme
 
@@ -210,7 +209,6 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 | FM | ±1, 2, 3, 4 kHz'de Bessel çizgileri ve sönmüş taşıyıcı: modülasyon indeksi 2.4, yani 2.4 kHz sapma |
 | Zamanlama | USB'de ekran sürekli yenilenirken en uzun tur 25 µs'nin 16.3 µs'si (ekran 41 parçada çizilir, her biri en fazla 6.4 µs) |
 | Ayarlar | flash'a yazıldı ve geri okundu; reset sonrası frekans ve WPM geri geldi |
-| QO-100 ayarı | PTT basılıyken: 201 ms taşıyıcı, ardından 867 ms boşluk (alıcıya geçiş 21 ms, 800 ms dinleme, vericiye dönüş yaklaşık 41 ms), periyot 1.07 s; alıcı taşıyıcı başladıktan 226 ms sonra çalışıyor, uydunun dönüşünden (yaklaşık 250 ms) önce. PlutoSDR ve `tools/rx_debug.py` ile, uydu olmadan ölçüldü |
 | Alıcı | USB, 0 dB kazançla PlutoSDR tonu, `tools/rx_debug.py` ile okundu: 31.25 ksps IQ'da gürültünün 47–52 dB üstünde, seste spektrumun ortancasının 80 dB üstünde 1.1 kHz ton; örnek kaybı yok; ton PlutoSDR'ın ayarının 4.5 kHz üstünde göründü |
 
 ### Bilinen sınırlamalar
