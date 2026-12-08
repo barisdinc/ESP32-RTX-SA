@@ -109,12 +109,12 @@ with an instrumented build.
 | **13** | TFT **DC** (RS) | data / command |
 | **14** | TFT **RESET** | |
 | **21** | TFT **CS** | low during each transfer |
-| **5** | encoder **CLK** (A) | swap 5 and 6 if it turns the wrong way |
-| **6** | encoder **DT** (B) | |
+| **5** | encoder **DT** (B) | swap 5 and 6 if it turns the wrong way |
+| **6** | encoder **CLK** (A) | |
 | **7** | encoder **SW** (push) | = K3 |
-| **15** | **K1** | next field / cursor right |
-| **16** | **K2** | previous field / cursor left; hold: cancel |
-| **17** | **K3** | edit / confirm (saves) |
+| **15** | **K2** | previous field / cursor left; hold: cancel |
+| **16** | **K3** | edit / confirm (saves) |
+| **17** | **K1** | next field / cursor right |
 | **4** | **PTT** | transmit while held |
 | **10** | paddle **dot** | CW-P |
 | **11** | paddle **dash** | CW-P |
@@ -151,8 +151,8 @@ its level.
 **Wiring** (module → ESP32-S3): SDI (MOSI) → GPIO 8, SCK → 9, DC/RS → 13, RESET → 14, CS → 21, LED → 3V3, VCC → 3V3 (or 5 V
 if the module has its own regulator), GND → GND. SDO (MISO) and the touch pins (T_*) stay open. These are the OLED's two pins
 plus three: the encoder, buttons, PTT, paddle and microphone stay where they are. On the N3B front panel's 20-pin header J1:
-pin 1 DC, 2 CS, 3 MOSI, 4 SCK, 5 RESET, 6 +5 V (display and backlight), 18–20 GND; 11–13 K1–K3 (GPIO 15, 16, 17), 14–16
-encoder A, B, push (GPIO 5, 6, 7), 17 PTT (GPIO 4). Pin 8 carries +12 V: leave it, and 7, 9 and 10, unconnected.
+pin 1 DC, 2 CS, 3 MOSI, 4 SCK, 5 RESET, 6 +5 V (display and backlight), 18–20 GND; 11–13 K2, K3, K1 (GPIO 15, 16, 17), 14–16
+encoder B, A, push (GPIO 5, 6, 7), 17 PTT (GPIO 4). Pin 8 carries +12 V: leave it, and 7, 9 and 10, unconnected.
 
 **How it is drawn.** Over SPI the controller takes 18-bit colour, three bytes a pixel; a frame buffer does not fit in the
 ESP32-S3's RAM. The screen is drawn as about twenty text boxes instead (`firmware/src/tft.c`), and only a box that changed is

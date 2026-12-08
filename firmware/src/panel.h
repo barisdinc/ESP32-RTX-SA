@@ -13,12 +13,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define PANEL_ENC_A 5
-#define PANEL_ENC_B 6
+#define PANEL_ENC_A 6 /* as wired on the N3B front panel: A on 6, B on 5 */
+#define PANEL_ENC_B 5
 #define PANEL_ENC_SW 7
-#define PANEL_K1 15 /* next / cursor right */
-#define PANEL_K2 16 /* previous / cursor left / cancel */
-#define PANEL_K3 17 /* edit / confirm */
+#define PANEL_K1 17 /* next / cursor right */
+#define PANEL_K2 15 /* previous / cursor left / cancel (back) */
+#define PANEL_K3 16 /* edit / confirm */
 
 /* The display, chosen at build time: 1 ILI9341 320x240 SPI TFT (make), 2 ILI9488 480x320 SPI TFT (make SCREEN=ili9488),
  * 0 SSD1306 / SH1106 OLED over I2C (make SCREEN=oled). */

@@ -109,12 +109,12 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | **13** | TFT **DC** (RS) | veri / komut |
 | **14** | TFT **RESET** | |
 | **21** | TFT **CS** | her aktarım sırasında low |
-| **5** | enkoder **CLK** (A) | ters dönüyorsa 5 ile 6'yı değiştirin |
-| **6** | enkoder **DT** (B) | |
+| **5** | enkoder **DT** (B) | ters dönüyorsa 5 ile 6'yı değiştirin |
+| **6** | enkoder **CLK** (A) | |
 | **7** | enkoder **SW** (basma) | = K3 |
-| **15** | **K1** | sonraki alan / imleç sağa |
-| **16** | **K2** | önceki alan / imleç sola; basılı tutunca: iptal |
-| **17** | **K3** | düzenle / onayla (kaydeder) |
+| **15** | **K2** | önceki alan / imleç sola; basılı tutunca: iptal |
+| **16** | **K3** | düzenle / onayla (kaydeder) |
+| **17** | **K1** | sonraki alan / imleç sağa |
 | **4** | **PTT** | basılı tutulduğu sürece yayın |
 | **10** | paddle **dot** | CW-P |
 | **11** | paddle **dash** | CW-P |
@@ -150,7 +150,7 @@ altındaki hane. Ekolayzer ekranı **LOW**, **MID** ve **HIGH**'ı on parçalı 
 **Bağlantı** (modül → ESP32-S3): SDI (MOSI) → GPIO 8, SCK → 9, DC/RS → 13, RESET → 14, CS → 21, LED → 3V3, VCC → 3V3 (modülün
 kendi regülatörü varsa 5 V), GND → GND. SDO (MISO) ve dokunmatik pinleri (T_*) boş kalır. Bunlar OLED'in iki pini artı üç
 pindir: enkoder, butonlar, PTT, paddle ve mikrofon yerinde kalır. N3B ön panelinin 20 pinli J1 konnektöründe: pin 1 DC, 2 CS,
-3 MOSI, 4 SCK, 5 RESET, 6 +5 V (ekran ve arka ışık), 18–20 GND; 11–13 K1–K3 (GPIO 15, 16, 17), 14–16 enkoder A, B, basma
+3 MOSI, 4 SCK, 5 RESET, 6 +5 V (ekran ve arka ışık), 18–20 GND; 11–13 K2, K3, K1 (GPIO 15, 16, 17), 14–16 enkoder B, A, basma
 (GPIO 5, 6, 7), 17 PTT (GPIO 4). Pin 8'de +12 V var: onu ve 7, 9, 10'u bağlamayın.
 
 **Nasıl çiziliyor.** Denetleyici SPI üzerinden 18 bit renk, piksel başına üç byte alır; bir ekran kopyası ESP32-S3'ün RAM'ine
