@@ -165,9 +165,9 @@ and return at once. CS goes high between transfers, so a glitch on the clock lin
 the bytes for good.
 
 **If the picture is wrong** (in `firmware/src/tft.c`):
-- upside down: `MADCTL` 0xE0 → 0x20;
-- red and blue swapped: `MADCTL` 0xE0 → 0xE8;
-- black shown as white: `INVERT` 1 → 0 (a module without the inversion);
+- upside down: `MADCTL` 0xE8 → 0x28;
+- red and blue swapped: `MADCTL` 0xE8 → 0xE0 (an RGB module);
+- tones the wrong way round (black as white, dark tones light): `INVERT` 0 → 1 (a module that needs the inversion);
 - noise, missing parts or nothing: a larger `SPI_DIV`, shorter wires, a second ground wire.
 
 `make SCREEN=ili9488` builds for a 4" 480×320 ILI9488 module instead (the same pins, larger digits, 42×84 pixels); that build

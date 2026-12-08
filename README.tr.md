@@ -163,9 +163,9 @@ kadar çalıştı, 10 MHz'te (ILI9341'in yazma sınırı) komut kaçırdı. Bir 
 parazit byte'ları kalıcı olarak kaydıramaz.
 
 **Görüntü yanlışsa** (`firmware/src/tft.c` içinde):
-- baş aşağı: `MADCTL` 0xE0 → 0x20;
-- kırmızı ve mavi yer değiştirmiş: `MADCTL` 0xE0 → 0xE8;
-- siyah beyaz görünüyor: `INVERT` 1 → 0 (ters çevirmesiz bir modül);
+- baş aşağı: `MADCTL` 0xE8 → 0x28;
+- kırmızı ve mavi yer değiştirmiş: `MADCTL` 0xE8 → 0xE0 (RGB bir modül);
+- tonlar ters (siyah beyaz, koyu tonlar açık görünüyor): `INVERT` 0 → 1 (ters çevirme isteyen bir modül);
 - parazit, eksik parçalar veya boş ekran: daha büyük `SPI_DIV`, daha kısa kablolar, ikinci bir GND kablosu.
 
 `make SCREEN=ili9488` bunun yerine 4" 480×320 ILI9488 modül için derler (aynı pinler, daha büyük haneler, 42×84 piksel); bu

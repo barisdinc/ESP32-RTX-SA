@@ -1,2 +1,5 @@
 firmware/build*/
 __pycache__/
+display-demo/build/
+display-demo/sdkconfig
+display-demo/sdkconfig.old

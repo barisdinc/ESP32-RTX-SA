@@ -33,3 +33,5 @@ bool rx_tune(int32_t offset_hz, unsigned mode);
  */
 unsigned rx_run(void (*tick)(void), uint32_t tick_hz);
 void rx_stop(void);
+/* The AGC's level: the audio's recent peak before the gain, from AGC_FLOOR (about 1/8600, no signal) up; 1 is full scale. */
+float rx_level(void);

@@ -48,7 +48,7 @@ SDK_INCLUDE_DIRS := \
 	bootloader_support/include bootloader_support/bootloader_flash/include \
 	bootloader_support/private_include esp_security/include \
 	esp_phy/include esp_phy/esp32s3/include
-APP_INCLUDES := -I. -Isrc -I$(PROTOCOL) $(addprefix -I$(IDF)/,$(APP_INCLUDE_DIRS))
+APP_INCLUDES := -I. -Isrc -I$(PROTOCOL) -I$(BUILD) $(addprefix -I$(IDF)/,$(APP_INCLUDE_DIRS))
 SDK_INCLUDES := -I. $(addprefix -I$(IDF)/,$(SDK_INCLUDE_DIRS))
 
 # radio.c, capture.c and dsp.c are shared with esp32-sdr-trx: these select its narrowband receiver, the transmitter and the
@@ -87,7 +87,7 @@ OBJECTS := \
 # The ROM loader refuses segments in the first 32 KB of instruction RAM (it keeps them for the flash cache): the exception vectors
 # move into core 1's bank, and two small flash-mapped segments carry the application descriptor that the bootloader checks.
 MEMORY_LD := $(BUILD)/memory.ld
-$(BUILD)/memory.ld: memory.ld | $(BUILD)
+$(BUILD)/memory.ld: memory.ld Makefile | $(BUILD)
 	sed -E -e 's/^(    vectors \(RX\)  : ORIGIN = )0x40374000, LENGTH = 0x4000/\10x4037C000, LENGTH = 0x1000/' \
 		-e '/^MEMORY \{/a\    drom    (R)   : ORIGIN = 0x3C000020, LENGTH = 0x1000\n    irom    (RX)  : ORIGIN = 0x42000020, LENGTH = 0x1000' \
 		-e '/^SECTIONS \{/a\    .flash.rodata : { KEEP(*(.rodata.app_desc)) } > drom\n    .flash.text : { KEEP(*(.flash.text)) } > irom' $< > $@
@@ -97,6 +97,21 @@ LINKER_SCRIPTS := -T $(MEMORY_LD) -T $(ROM_LD)/esp32s3.rom.ld -T $(BUILD)/rom-li
 	-T $(ROM_LD)/esp32s3.rom.libgcc.ld -T $(ROM_LD)/esp32s3.rom.api.ld \
 	-T $(IDF)/soc/esp32s3/ld/esp32s3.peripherals.ld
 LIBRARIES := $(IDF)/esp_phy/lib/esp32s3/libphy.a -lgcc
+
+# The ILI9341 screen's pictures: drawn on the PC by tools/ui/uigen.c (any C compiler, no libraries) into ui.bin, written to the
+# flash after the logo by `make flash`, and ui_assets.h, which says where each one is (panel.c).
+HOSTCC ?= cc
+UI_ADDR := 0x150000
+UI := $(if $(filter ili9341,$(SCREEN)),$(BUILD)/ui.bin)
+UI_SOURCES := tools/ui/uigen.c tools/ui/gfx.c tools/ui/fonts.c
+
+$(BUILD)/uigen: $(UI_SOURCES) tools/ui/gfx.h tools/ui/assets.h | $(BUILD)
+	$(HOSTCC) -O2 -o $@ $(UI_SOURCES) -lm
+
+$(BUILD)/ui.bin $(BUILD)/ui_assets.h &: $(BUILD)/uigen
+	$(BUILD)/uigen $(BUILD)/ui.bin $(BUILD)/ui_assets.h
+
+$(BUILD)/panel.o: $(if $(UI),$(BUILD)/ui_assets.h)
 
 # The start-up logo (TFT only), written to the flash after the partitions by `make flash` (needs Python with Pillow).
 SPLASH_ADDR := 0x110000
@@ -150,11 +165,11 @@ $(BUILD)/rtx-sa.bin: $(BUILD)/rtx-sa.elf
 $(BUILD)/splash.bin: tools/splash.py tools/splash.jpeg | $(BUILD)
 	$(PYTHON) tools/splash.py $(SPLASH_SIZE) $@
 
-# Bootloader, partition table, image and logo. The settings live in the first sector of the `nvs` partition (0x9000).
-flash: $(BUILD)/rtx-sa.bin $(SPLASH)
+# Bootloader, partition table, image, logo and the ILI9341 screen's pictures. The settings live in the first sector of the `nvs` partition (0x9000).
+flash: $(BUILD)/rtx-sa.bin $(SPLASH) $(UI)
 	$(ESPTOOL) --chip esp32s3 --port $(PORT) write_flash --flash_mode dio --flash_freq 80m --flash_size detect \
 		0x0 flash/bootloader.bin 0x8000 flash/partition-table.bin 0x10000 $(BUILD)/rtx-sa.bin \
-		$(if $(SPLASH),$(SPLASH_ADDR) $(SPLASH))
+		$(if $(SPLASH),$(SPLASH_ADDR) $(SPLASH)) $(if $(UI),$(UI_ADDR) $(UI))
 
 $(BUILD) $(BUILD)/sdk:
 	mkdir -p $@

@@ -27,11 +27,17 @@
 #define MADCTL 0x28u  /* landscape, BGR; 0xE8 turns the picture by 180 degrees, 0x20 / 0xE0 for RGB panels (not yet run on a module) */
 #define INVERT 0u     /* 1: the panel shows inverted colours (black as white) without it */
 #else
-#define MADCTL 0xE0u  /* landscape, RGB: right on the N3B front panel's 2.8" module; 0x20 turns it by 180 degrees, 0xE8 / 0x28 for BGR */
-#define INVERT 1u     /* that module shows black as white without display inversion on */
+#define MADCTL 0xE8u  /* landscape, BGR: right on the N3B front panel's 2.8" module (test pictures); 0x28 turns it by 180 degrees */
+#define INVERT 0u     /* inversion on shows that module's tones the wrong way round */
+#endif
+#ifndef TFT_GENERIC
+#define TFT_GENERIC 0 /* 1: only the commands every such controller knows, its own defaults for power and gamma */
 #endif
 #define PIXELS 21u    /* a call: 63 of the 64 bytes of the SPI buffer */
 
+static unsigned dc_gpio;
+
+#if PANEL_TFT != 1
 struct slot {
     uint16_t x, y, w, h; /* the box; w 0: hidden */
     uint8_t sx, sy, flags, len, inv, pad[3];
@@ -39,7 +45,6 @@ struct slot {
     char text[TFT_TEXT];
 };
 
-static unsigned dc_gpio;
 static struct slot want[TFT_SLOTS];
 static uint32_t dirty; /* slots to send again, a bit each */
 static bool clear_pending;
@@ -54,6 +59,7 @@ static struct {
     bool underline;
     const uint8_t *glyph;
 } job;
+#endif
 
 static void pin(unsigned gpio, bool high)
 {
@@ -106,7 +112,7 @@ static void command(uint8_t c, const uint8_t *p, unsigned n)
     }
 }
 
-void tft_init(unsigned mosi, unsigned sck, unsigned dc, unsigned rst, unsigned cs)
+COLD(tft_init) void tft_init(unsigned mosi, unsigned sck, unsigned dc, unsigned rst, unsigned cs)
 {
     dc_gpio = dc;
     REG(SYSTEM_PERIP_CLK_EN0_REG) |= SYSTEM_SPI2_CLK_EN;
@@ -149,7 +155,8 @@ void tft_init(unsigned mosi, unsigned sck, unsigned dc, unsigned rst, unsigned c
         {0xB6, 3, {0x02, 0x02, 0x3B}},                                                                        /* function */
         {0xB7, 1, {0xC6}},                                                                                    /* entry mode */
         {0xF7, 4, {0xA9, 0x51, 0x2C, 0x82}},                                                                  /* adjust */
-#else /* ILI9341 (Adafruit / TFT_eSPI) */
+#else /* ILI9341 (Adafruit / TFT_eSPI); with only the commands every such controller knows (GENERIC), its own defaults for the rest */
+#if !TFT_GENERIC
         {0xEF, 3, {0x03, 0x80, 0x02}},
         {0xCF, 3, {0x00, 0xC1, 0x30}},                                                                        /* power B */
         {0xED, 4, {0x64, 0x03, 0x12, 0x81}},                                                                  /* power on sequence */
@@ -161,14 +168,17 @@ void tft_init(unsigned mosi, unsigned sck, unsigned dc, unsigned rst, unsigned c
         {0xC1, 1, {0x10}},                                                                                    /* power 2 */
         {0xC5, 2, {0x3E, 0x28}},                                                                              /* VCOM 1 */
         {0xC7, 1, {0x86}},                                                                                    /* VCOM 2 */
+#endif
         {0x36, 1, {MADCTL}},                                                                                  /* orientation */
-        {0x3A, 1, {0x66}},                                                                                    /* 18 bits a pixel */
+        {0x3A, 1, {PANEL_TFT == 1 ? 0x55 : 0x66}}, /* 16 bits a pixel for the picture screen, 18 otherwise */
+#if !TFT_GENERIC
         {0xB1, 2, {0x00, 0x18}},                                                                              /* 79 Hz */
         {0xB6, 3, {0x08, 0x82, 0x27}},                                                                        /* function: 320 lines */
         {0xF2, 1, {0x00}},                                                                                    /* 3 gamma off */
         {0x26, 1, {0x01}},                                                                                    /* gamma curve */
         {0xE0, 15, {0x0F, 0x31, 0x2B, 0x0C, 0x0E, 0x08, 0x4E, 0xF1, 0x37, 0x07, 0x10, 0x03, 0x0E, 0x09, 0x00}}, /* gamma + */
         {0xE1, 15, {0x00, 0x0E, 0x14, 0x03, 0x11, 0x07, 0x31, 0xC1, 0x48, 0x08, 0x0F, 0x0C, 0x31, 0x36, 0x0F}}, /* gamma - */
+#endif
 #endif
         {INVERT ? 0x21 : 0x20, 0, {0}},                                                                       /* inversion */
         {0x11, 0, {0}},                                                                                       /* sleep out */
@@ -186,7 +196,7 @@ void Cache_Resume_ICache(uint32_t autoload);
 uint32_t rom_Cache_Suspend_DCache(void);
 void Cache_Resume_DCache(uint32_t autoload);
 
-static bool flash_read(uint32_t address, uint32_t *to, unsigned n)
+COLD(flash_read) static bool flash_read(uint32_t address, uint32_t *to, unsigned n)
 {
     uint32_t i = rom_Cache_Suspend_ICache(), d = rom_Cache_Suspend_DCache();
     bool ok = esp_rom_spiflash_read(address, to, n) == ESP_ROM_SPIFLASH_RESULT_OK;
@@ -195,7 +205,7 @@ static bool flash_read(uint32_t address, uint32_t *to, unsigned n)
     return ok;
 }
 
-bool tft_picture(uint32_t address)
+COLD(tft_picture) bool tft_picture(uint32_t address)
 {
     uint32_t row[TFT_W * 3 / 4]; /* one row of pixels, 3 bytes each */
     if (!flash_read(address, row, 8) || row[0] != 0x784C5053u /* "SPLx" */ || row[1] != (TFT_W | (uint32_t)TFT_H << 16))
@@ -212,8 +222,17 @@ bool tft_picture(uint32_t address)
             uint32_t w[16];
             uint8_t *b = (uint8_t *)w;
             unsigned n = sizeof(row) - at < 3 * PIXELS ? sizeof(row) - at : 3 * PIXELS;
+#if PANEL_TFT == 1 /* RGB565, high byte first */
+            for (unsigned i = 0; i < n; i += 3) {
+                unsigned v = (p[at + i] & 0xF8u) << 8 | (p[at + i + 1] & 0xFCu) << 3 | p[at + i + 2] >> 3;
+                b[2 * i / 3] = (uint8_t)(v >> 8);
+                b[2 * i / 3 + 1] = (uint8_t)v;
+            }
+            n = 2 * n / 3;
+#else
             for (unsigned i = 0; i < n; i++)
                 b[i] = p[at + i];
+#endif
             spi_start(true, w, n);
             while (spi_busy()) {
             }
@@ -221,6 +240,8 @@ bool tft_picture(uint32_t address)
     }
     return true;
 }
+
+#if PANEL_TFT != 1
 
 void tft_text(unsigned id, unsigned x, unsigned y, unsigned len, const char *s, unsigned sx, unsigned sy, uint32_t fg, uint32_t bg,
               unsigned flags, unsigned inv)
@@ -359,3 +380,497 @@ bool tft_poll(void)
         job.busy = false;
     return true;
 }
+
+#else /* PANEL_TFT == 1 */
+
+/*
+ * The ILI9341 screen of pictures (tft.h). Everything it shows is read from the flash while it is sent: the pictures that
+ * tools/ui/uigen.c draws on the PC (ui.bin, at the address given to tft_ui()), cut into runs of up to 21 pixels. A run is read
+ * through SPI1's registers, not through the cache and not with the ROM's routines (neither may run while the receiver captures):
+ * started by one call of tft_poll() and sent by a later one, never while SPI2 is sending.
+ */
+#include "fastmath.h"
+#include "soc/spi_mem_reg.h"
+
+#define NONE 0xFFFFFFFFu
+#define RUN 32u /* pixels a transfer: 64 bytes of RGB565 */
+#define BG_STRIDE TFT_W
+
+enum kind { K_NONE, K_IMG, K_FILL, K_CELLS, K_NEEDLE };
+#define COVER 0x80u /* in kind: what is drawn later over its box is drawn again after it */
+
+struct slot {
+    uint16_t x, y, w, h;
+    uint8_t kind, len, font, alt; /* cells: the font, and the one for character inv (TFT_ALL: every character) */
+    uint8_t inv, align;
+    uint16_t stride;              /* IMG: of the picture, in pixels */
+    uint32_t a;                   /* IMG: offset in ui.bin; FILL: colour (RGB565); NEEDLE: position, 1/4096 of the scale */
+    char text[TFT_CELLS];
+};
+
+static struct slot want[TFT_SLOTS];
+static uint32_t dirty;
+static unsigned last = TFT_SLOTS - 1; /* the slot sent last: the next is looked for after it, so that none waits for ever */
+static const struct tft_font *fonts;
+
+/* The slot being sent: its window (the slot's box, or one row of the needle), the next pixel, and a run being read. */
+static struct {
+    bool busy;
+    uint8_t phase, id, n; /* n: pixels of the run being read from the flash, 0: none */
+    struct slot s;
+    uint16_t x, y, w, h, px, py;
+    uint16_t pad, tw; /* cells: blank columns before the text, the text's width */
+    uint8_t gw[TFT_CELLS];
+    uint32_t go[TFT_CELLS];
+} job;
+
+/* ---- the flash, through SPI1 ---------------------------------------------------------------------------------------- */
+
+static uint32_t fl_base, fl_ctrl, fl_user, fl_user1, fl_user2;
+static bool fl_busy;
+
+static void fl_start(uint32_t offset, unsigned bytes)
+{
+    REG(SPI_MEM_CTRL_REG(1)) = fl_ctrl & ~(SPI_MEM_FREAD_QIO | SPI_MEM_FREAD_DIO | SPI_MEM_FREAD_QUAD | SPI_MEM_FREAD_DUAL |
+                                           SPI_MEM_FCMD_DUAL | SPI_MEM_FCMD_QUAD);
+    REG(SPI_MEM_USER_REG(1)) = SPI_MEM_USR_COMMAND | SPI_MEM_USR_ADDR | SPI_MEM_USR_MISO | SPI_MEM_USR_DUMMY;
+    REG(SPI_MEM_USER1_REG(1)) = 23u << SPI_MEM_USR_ADDR_BITLEN_S | 7u << SPI_MEM_USR_DUMMY_CYCLELEN_S;
+    REG(SPI_MEM_USER2_REG(1)) = 7u << SPI_MEM_USR_COMMAND_BITLEN_S | 0x0Bu; /* fast read, one line */
+    REG(SPI_MEM_ADDR_REG(1)) = fl_base + offset;
+    REG(SPI_MEM_MISO_DLEN_REG(1)) = 8 * bytes - 1;
+    REG(SPI_MEM_CMD_REG(1)) = SPI_MEM_USR;
+    fl_busy = true;
+}
+
+/* True once no read is out; SPI1 is then as the ROM left it (settings.c uses the ROM's routines), the data still in its buffer. */
+static bool fl_ready(void)
+{
+    if (!fl_busy)
+        return true;
+    if (REG(SPI_MEM_CMD_REG(1)) & SPI_MEM_USR)
+        return false;
+    REG(SPI_MEM_CTRL_REG(1)) = fl_ctrl;
+    REG(SPI_MEM_USER_REG(1)) = fl_user;
+    REG(SPI_MEM_USER1_REG(1)) = fl_user1;
+    REG(SPI_MEM_USER2_REG(1)) = fl_user2;
+    fl_busy = false;
+    return true;
+}
+
+void tft_flash_release(void)
+{
+    while (!fl_ready()) {
+    }
+}
+
+/* ---- the needle --------------------------------------------------------------------------------------------------- */
+
+/* As drawn by uigen.c: the pivot below the window, the scale +-34 degrees, the needle from radius 52 to 118, its shadow 2.5 and 3
+ * pixels off; it stays inside the window and goes under the hood at the bottom. */
+#define PIV_X 81.0f
+#define PIV_Y 150.0f
+#define WIN_X0 6
+#define WIN_Y0 6
+#define WIN_X1 156
+#define WIN_Y1 100
+#define HOOD_X0 54
+#define HOOD_X1 108
+#define HOOD_Y0 88
+
+struct seg {
+    float ax, ay, dx, dy, il2, slope, y0, y1;
+};
+static struct seg nd[4]; /* new needle, its shadow, the old needle, its shadow */
+static int needle_drawn = -1; /* the position on the screen, -1: none */
+static uint16_t row_next;     /* the needle's next row */
+
+static void segment(struct seg *g, int pos, float ox, float oy)
+{
+    float a = ((float)pos * (2.0f / 4096) - 1) * (34 * FM_PI / 180), s = sin_approx(a), c = cos_approx(a);
+    g->ax = PIV_X + 52 * s + ox;
+    g->ay = PIV_Y - 52 * c + oy;
+    g->dx = 66 * s;
+    g->dy = -66 * c;
+    g->il2 = recipf(g->dx * g->dx + g->dy * g->dy);
+    g->slope = g->dx * recipf(-g->dy) * -1; /* x per row, going down */
+    g->y0 = g->ay + g->dy - 3;
+    g->y1 = g->ay + 3;
+}
+
+/* Coverage (0 .. 1) of the pixel centre px, py by segment g of width 2 * half, anti-aliased over a pixel. */
+static float coverage(const struct seg *g, float px, float py, float half)
+{
+    float x = px - g->ax, y = py - g->ay, t = (x * g->dx + y * g->dy) * g->il2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    x -= t * g->dx;
+    y -= t * g->dy;
+    float d2 = x * x + y * y, d = (d2 > 1e-6f ? d2 * rsqrtf(d2) : 0) - half + 0.5f;
+    return d <= 0 ? 1 : d >= 1 ? 0 : 1 - d;
+}
+
+/* The next row of the needle's box that the old or the new needle crosses: its window; false when none is left. */
+static bool needle_row(void)
+{
+    unsigned segs = needle_drawn < 0 ? 2 : 4;
+    for (; row_next < WIN_Y1; row_next++) {
+        float y = row_next + 0.5f, lo = 1e9f, hi = -1e9f;
+        for (unsigned i = 0; i < segs; i++) {
+            const struct seg *g = &nd[i];
+            if (y < g->y0 || y > g->y1)
+                continue;
+            float x = g->ax + (y - g->ay) * g->slope;
+            lo = x - 4 < lo ? x - 4 : lo;
+            hi = x + 4 > hi ? x + 4 : hi;
+        }
+        int x0 = lo < WIN_X0 ? WIN_X0 : (int)lo, x1 = hi >= WIN_X1 ? WIN_X1 : (int)hi + 1;
+        if (x1 > x0) {
+            job.x = (uint16_t)x0;
+            job.w = (uint16_t)(x1 - x0);
+            job.y = row_next++;
+            job.h = 1;
+            job.px = job.py = 0;
+            job.phase = 0;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void needle_start(void)
+{
+    int pos = (int)job.s.a;
+    nd[2] = nd[0];
+    nd[3] = nd[1];
+    segment(&nd[0], pos, 0, 0);
+    segment(&nd[1], pos, 2.5f, 3);
+    float top = nd[0].y0 < nd[2].y0 || needle_drawn < 0 ? nd[0].y0 : nd[2].y0;
+    row_next = (uint16_t)(top < WIN_Y0 ? WIN_Y0 : top);
+}
+
+/* One pixel (RGB565) over the background: the shadow, then the needle (both under the hood). */
+static unsigned needle_pixel(unsigned x, unsigned y, unsigned v)
+{
+    if (x >= HOOD_X0 && x < HOOD_X1 && y >= HOOD_Y0)
+        return v;
+    int r = (v >> 8) & 0xF8, g = (v >> 3) & 0xFC, b = (v << 3) & 0xF8;
+    float px = x + 0.5f, py = y + 0.5f;
+    int a = (int)(70 * coverage(&nd[1], px, py, 1.1f));
+    r += (60 - r) * a >> 8;
+    g += (30 - g) * a >> 8;
+    b += (0 - b) * a >> 8;
+    a = (int)(255 * coverage(&nd[0], px, py, 0.9f));
+    r += (12 - r) * a >> 8;
+    g += (10 - g) * a >> 8;
+    b += (8 - b) * a >> 8;
+    return (unsigned)(r & 0xF8) << 8 | (unsigned)(g & 0xFC) << 3 | (unsigned)b >> 3;
+}
+
+/* ---- slots -------------------------------------------------------------------------------------------------------- */
+
+static void set(unsigned id, const struct slot *n)
+{
+    if (id >= TFT_SLOTS)
+        return;
+    const uint32_t *a = (const uint32_t *)n;
+    uint32_t *b = (uint32_t *)&want[id];
+    unsigned i = 0;
+    while (i < sizeof(*n) / 4 && a[i] == b[i])
+        i++;
+    if (i == sizeof(*n) / 4)
+        return;
+    want[id] = *n;
+    dirty |= 1u << id;
+}
+
+static void box(struct slot *n, unsigned kind, unsigned x, unsigned y, unsigned w, unsigned h)
+{
+    uint32_t *p = (uint32_t *)n;
+    for (unsigned i = 0; i < sizeof(*n) / 4; i++)
+        p[i] = 0;
+    n->kind = (uint8_t)kind;
+    n->x = (uint16_t)x;
+    n->y = (uint16_t)y;
+    n->w = (uint16_t)w;
+    n->h = (uint16_t)h;
+}
+
+COLD(tft_ui) bool tft_ui(uint32_t address, uint32_t hash, const struct tft_font *f)
+{
+    uint32_t head[2];
+    if (!flash_read(address, head, sizeof(head)) || head[0] != 0x31304955u /* "UI01" */ || head[1] != hash)
+        return false;
+    fl_base = address;
+    fonts = f;
+    fl_ctrl = REG(SPI_MEM_CTRL_REG(1));
+    fl_user = REG(SPI_MEM_USER_REG(1));
+    fl_user1 = REG(SPI_MEM_USER1_REG(1));
+    fl_user2 = REG(SPI_MEM_USER2_REG(1));
+    return true;
+}
+
+void tft_img(unsigned id, unsigned x, unsigned y, unsigned w, unsigned h, uint32_t at, unsigned stride, bool cover)
+{
+    struct slot n;
+    box(&n, K_IMG | (cover ? COVER : 0), x, y, w, h);
+    n.a = at;
+    n.stride = (uint16_t)stride;
+    set(id, &n);
+}
+
+void tft_fill(unsigned id, unsigned x, unsigned y, unsigned w, unsigned h, uint16_t rgb565, bool cover)
+{
+    struct slot n;
+    box(&n, K_FILL | (cover ? COVER : 0), x, y, w, h);
+    n.a = rgb565;
+    set(id, &n);
+}
+
+void tft_cells(unsigned id, unsigned x, unsigned y, unsigned w, unsigned font, unsigned alt, unsigned inv, unsigned align,
+               const char *s)
+{
+    struct slot n;
+    if (align == TFT_UP)
+        box(&n, K_CELLS, x, y, fonts[font].h, w); /* w: the length of the column */
+    else
+        box(&n, K_CELLS, x, y, w, fonts[font].h);
+    n.font = (uint8_t)font;
+    n.alt = (uint8_t)alt;
+    n.inv = (uint8_t)inv;
+    n.align = (uint8_t)align;
+    while (*s && n.len < TFT_CELLS)
+        n.text[n.len++] = *s++;
+    set(id, &n);
+}
+
+void tft_needle(unsigned id, unsigned pos)
+{
+    struct slot n;
+    box(&n, K_NEEDLE, 0, 0, 1, 1);
+    n.a = pos;
+    set(id, &n);
+}
+
+void tft_hide(unsigned id)
+{
+    if (id >= TFT_SLOTS)
+        return;
+    want[id].kind = K_NONE;
+    want[id].w = 0;
+    dirty &= ~(1u << id);
+}
+
+/* A cell font's character c: its width, and its offset in ui.bin; width 0 if the font has no such character. */
+static unsigned glyph(const struct tft_font *f, char c, uint32_t *at)
+{
+    uint32_t o = f->at;
+    for (unsigned i = 0; f->chars[i]; i++) {
+        if (f->chars[i] == c) {
+            *at = o;
+            return f->w[i];
+        }
+        o += 2u * f->w[i] * f->h;
+    }
+    return 0;
+}
+
+static bool next_job(void)
+{
+    if (!dirty)
+        return false;
+    unsigned i = last;
+    do
+        i = (i + 1) % TFT_SLOTS;
+    while (!(dirty & 1u << i));
+    dirty &= ~(1u << i);
+    last = i;
+    job.s = want[i];
+    job.id = (uint8_t)i;
+    job.busy = true;
+    job.n = 0;
+    job.x = job.s.x;
+    job.y = job.s.y;
+    job.w = job.s.w;
+    job.h = job.s.h;
+    job.px = job.py = 0;
+    job.phase = 0;
+    unsigned kind = job.s.kind & ~COVER;
+    if (kind == K_CELLS) {
+        unsigned tw = 0;
+        for (unsigned c = 0; c < job.s.len; c++) {
+            unsigned f = job.s.inv == TFT_ALL || job.s.inv == c ? job.s.alt : job.s.font;
+            job.gw[c] = (uint8_t)glyph(&fonts[f], job.s.text[c], &job.go[c]);
+            tw += job.gw[c];
+        }
+        unsigned len = job.s.align == TFT_UP ? job.h : job.w;
+        tw = tw > len ? len : tw;
+        job.tw = (uint16_t)tw;
+        job.pad = (uint16_t)(job.s.align == 1 || job.s.align == TFT_UP ? (len - tw) / 2 : job.s.align == 2 ? len - tw : 0);
+    } else if (kind == K_NEEDLE) {
+        needle_start();
+        if (!needle_row()) {
+            needle_drawn = (int)job.s.a;
+            job.busy = false;
+        }
+    }
+    return true;
+}
+
+/* The run at the next pixel: its length, and where it is in ui.bin (NONE: a flat colour, *color). */
+static unsigned run(uint32_t *at, uint16_t *color)
+{
+    const struct slot *s = &job.s;
+    unsigned left = job.w - job.px, n = left < RUN ? left : RUN;
+    *at = NONE;
+    switch (s->kind & ~COVER) {
+    case K_IMG:
+        *at = s->a + 2u * ((uint32_t)job.py * s->stride + job.px);
+        return n;
+    case K_FILL:
+        *color = (uint16_t)s->a;
+        return n;
+    case K_NEEDLE:
+        *at = UI_BG_OFFSET + 2u * ((uint32_t)job.y * BG_STRIDE + job.x + job.px);
+        return n < 12 ? n : 12; /* each pixel is computed: shorter runs keep a call short */
+    default: { /* cells */
+        unsigned x = job.px;
+        *color = fonts[s->font].bg;
+        if (s->align == TFT_UP) { /* a column read upwards: the first character at the bottom, each stored turned (w h wide) */
+            unsigned y = job.h - 1u - job.py;
+            if (y < job.pad || y - job.pad >= job.tw)
+                return n;
+            y -= job.pad;
+            for (unsigned c = 0;; c++) {
+                if (y < job.gw[c]) {
+                    *at = job.go[c] + 2u * ((uint32_t)(job.gw[c] - 1u - y) * job.w + x);
+                    return n;
+                }
+                y -= job.gw[c];
+            }
+        }
+        if (x < job.pad)
+            return job.pad - x < n ? job.pad - x : n;
+        x -= job.pad;
+        if (x >= job.tw)
+            return n;
+        for (unsigned c = 0; c < s->len; c++) {
+            if (x < job.gw[c]) {
+                unsigned g = job.gw[c] - x;
+                *at = job.go[c] + 2u * ((uint32_t)job.py * job.gw[c] + x);
+                return g < n ? g : n;
+            }
+            x -= job.gw[c];
+        }
+        return n;
+    }
+    }
+}
+
+/* After a slot: what it covered is drawn again over it. */
+static void done(void)
+{
+    job.busy = false;
+    const struct slot *s = &job.s;
+    if ((s->kind & ~COVER) == K_NEEDLE) {
+        needle_drawn = (int)s->a;
+        return;
+    }
+    if (!(s->kind & COVER))
+        return;
+    for (unsigned i = 0; i < TFT_SLOTS; i++) {
+        const struct slot *o = &want[i];
+        if (i == job.id || o->kind == K_NONE || (o->kind & COVER)) /* not another background: they would take turns for ever */
+            continue;
+        if (o->kind == K_NEEDLE) {
+            if (s->y < WIN_Y1 && s->x < WIN_X1) {
+                needle_drawn = -1;
+                dirty |= 1u << i;
+            }
+        } else if (o->x < s->x + s->w && s->x < o->x + o->w && o->y < s->y + s->h && s->y < o->y + o->h) {
+            dirty |= 1u << i;
+        }
+    }
+}
+
+static void advance(unsigned n)
+{
+    job.px = (uint16_t)(job.px + n);
+    if (job.px < job.w)
+        return;
+    job.px = 0;
+    if (++job.py < job.h)
+        return;
+    if ((job.s.kind & ~COVER) == K_NEEDLE && needle_row())
+        return;
+    done();
+}
+
+/* Sends n pixels (RGB565, high byte first, as in ui.bin): of the run read from the flash (the needle's computed over it), or of a
+ * flat colour. */
+static void emit(unsigned n, bool flash, uint16_t color)
+{
+    uint32_t w[16];
+    bool needle = (job.s.kind & ~COVER) == K_NEEDLE;
+    for (unsigned i = 0; i < (n + 1) / 2; i++) {
+        uint32_t word = flash ? REG(SPI_MEM_W0_REG(1) + 4 * i) : (uint32_t)(color >> 8 | (color & 0xFF) << 8) * 0x10001u;
+        if (needle) {
+            unsigned x = job.x + job.px + 2 * i, a = needle_pixel(x, job.y, (word & 0xFF) << 8 | (word >> 8 & 0xFF)),
+                     b = needle_pixel(x + 1, job.y, (word >> 8 & 0xFF00) | word >> 24);
+            word = a >> 8 | (a & 0xFF) << 8 | (b >> 8) << 16 | (b & 0xFF) << 24;
+        }
+        w[i] = word;
+    }
+    spi_start(true, w, 2 * n);
+    advance(n);
+}
+
+bool tft_poll(void)
+{
+    if (spi_busy())
+        return true;
+    if (!job.busy && !next_job())
+        return false;
+    if (!job.busy)
+        return true;
+    uint32_t w[2];
+    uint8_t *b = (uint8_t *)w;
+    switch (job.phase) {
+    case 0:
+    case 2:
+    case 4: /* column address, page address, memory write */
+        w[0] = job.phase == 0 ? 0x2A : job.phase == 2 ? 0x2B : 0x2C;
+        spi_start(false, w, 1);
+        job.phase++;
+        return true;
+    case 1:
+    case 3: {
+        unsigned a = job.phase == 1 ? job.x : job.y, e = a + (job.phase == 1 ? job.w : job.h) - 1;
+        b[0] = (uint8_t)(a >> 8);
+        b[1] = (uint8_t)a;
+        b[2] = (uint8_t)(e >> 8);
+        b[3] = (uint8_t)e;
+        spi_start(true, w, 4);
+        job.phase++;
+        return true;
+    }
+    }
+    if (job.n) { /* a run is being read */
+        if (!fl_ready())
+            return true;
+        unsigned n = job.n;
+        job.n = 0;
+        emit(n, true, 0);
+    } else {
+        uint32_t at;
+        uint16_t c = 0;
+        unsigned n = run(&at, &c);
+        if (at != NONE) {
+            fl_start(at, 2 * n);
+            job.n = (uint8_t)n;
+            return true;
+        }
+        emit(n, false, c);
+    }
+    return true;
+}
+
+#endif

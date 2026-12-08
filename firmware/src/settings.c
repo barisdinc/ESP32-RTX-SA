@@ -2,9 +2,13 @@
  * Settings record in the flash. The image runs from RAM (code and data), so the cache can be suspended while the ROM's SPI flash
  * routines erase and write the sector; nothing else touches the flash meanwhile (no interrupts are used).
  */
+#include "platform.h"
 #include "settings.h"
 
 #include "esp_rom_spiflash.h"
+#if PANEL_TFT == 1
+#include "tft.h"
+#endif
 
 #define SECTOR_ADDRESS 0x9000u /* the first sector of the `nvs` partition of the partition table in flash/ */
 #define MAGIC 0x36585452u      /* "RTX6": RTX5 had no thermal switch, RTX4 no CW-P mode, RTX3 no equaliser, RTX2 an output level
@@ -42,7 +46,7 @@ static bool valid(const struct settings *s)
            s->rx_off_hz <= OFFSET_MAX_HZ && s->tx_off_hz >= -OFFSET_MAX_HZ && s->tx_off_hz <= OFFSET_MAX_HZ;
 }
 
-void settings_load(const struct settings *defaults)
+COLD(settings_load) void settings_load(const struct settings *defaults)
 {
     struct record r;
     settings = *defaults;
@@ -64,6 +68,9 @@ bool settings_save(void)
 {
     struct record r = {.magic = MAGIC, .s = settings};
     r.check = checksum(&r);
+#if PANEL_TFT == 1
+    tft_flash_release(); /* the screen reads the flash through SPI1 too */
+#endif
     uint32_t i = rom_Cache_Suspend_ICache(), d = rom_Cache_Suspend_DCache();
     bool ok = esp_rom_spiflash_erase_sector(SECTOR_ADDRESS / 4096) == ESP_ROM_SPIFLASH_RESULT_OK &&
               esp_rom_spiflash_write(SECTOR_ADDRESS, (const uint32_t *)&r, sizeof(r)) == ESP_ROM_SPIFLASH_RESULT_OK;

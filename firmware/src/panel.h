@@ -33,6 +33,7 @@
 #define PANEL_TFT_RST 14 /* RESET */
 #define PANEL_TFT_CS 21  /* CS */
 #define PANEL_SPLASH_ADDR 0x110000u /* the start-up logo in the flash, after the partitions (Makefile, tools/splash.py) */
+#define PANEL_UI_ADDR 0x150000u     /* the ILI9341 screen's pictures (Makefile, tools/ui/uigen.c) */
 
 enum panel_state { PANEL_RX, PANEL_TX }; /* what the radio is doing, shown top right */
 
@@ -42,3 +43,5 @@ enum panel_state { PANEL_RX, PANEL_TX }; /* what the radio is doing, shown top r
 
 void panel_init(bool sh1106); /* after settings_load(): pins and display (OLED: true SH1106, false SSD1306) */
 unsigned panel_tick(uint32_t gpio_in, enum panel_state state);
+/* The receiver's level (rx_level(); 0 while transmitting), every tick: the S meter of the ILI9341 screen. */
+void panel_meter(float level);

@@ -23,6 +23,9 @@ static inline uint32_t cpu_cycles(void)
 void platform_init(void);        /* 240 MHz CPU, system timer, watchdogs off */
 void start_core1(void);          /* releases core 1 into core1_main() */
 uint64_t timer_ticks(void);      /* 16 MHz system timer, 64 bits */
+/* Start-up code only: in the cold bank (memory.ld), leaving core 0's bank to what runs all the time. */
+#define COLD(name) __attribute__((section(".cold." #name), noinline))
+
 void delay_us(uint32_t us);      /* busy-wait on the cycle counter */
 
 void serial_write(const void *data, size_t size);

@@ -530,6 +530,7 @@ static void rx_tick(void)
     button_poll(&dot, in, PADDLE_DEBOUNCE_TICKS);
     button_poll(&dash, in, PADDLE_DEBOUNCE_TICKS);
     unsigned ev = panel_tick(in, PANEL_RX);
+    panel_meter(rx_level());
     /* A confirmed change is saved, and the receiver restarts with it (the mode filter is designed outside a run). */
     bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(rx_hz()) - rx_lo_hz), rx_mode());
     save_pending |= (ev & PANEL_SAVE) != 0;
@@ -628,6 +629,7 @@ void app_main(void)
             audio_sample();
         }
         unsigned ev = panel_tick(in, PANEL_TX);
+        panel_meter(0);
         if (ev & PANEL_TUNE)
             set_frequency(tx_hz());
         if (ev & PANEL_SAVE)

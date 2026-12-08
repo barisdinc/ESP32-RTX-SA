@@ -516,3 +516,5 @@ unsigned rx_run(void (*tick)(void), uint32_t tick_hz)
 }
 
 void rx_stop(void) { capture_stop = 1; }
+
+float rx_level(void) { return rx.agc; }

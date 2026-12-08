@@ -27,7 +27,7 @@ SECTIONS {
     .vectors : ALIGN(1024) { KEEP(*(.vectors)) } > vectors
 
     /* Start-up code of the SDK clock sources: after the exception vectors (Makefile), in the rest of core 1's bank. */
-    .cold_text : ALIGN(16) { *rtc_*.o(.literal .literal.* .text .text.*) } > cold
+    .cold_text : ALIGN(16) { *rtc_*.o(.literal .literal.* .text .text.*) *(.cold.*) } > cold
 
     .text : ALIGN(16) {
         *(.literal .literal.* .text .text.*)
