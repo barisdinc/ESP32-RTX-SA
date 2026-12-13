@@ -535,8 +535,15 @@ static void rx_tick(void)
     /* A confirmed change is saved, and the receiver restarts with it (the mode filter is designed outside a run). */
     bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(rx_hz()) - rx_lo_hz), rx_mode());
     save_pending |= (ev & PANEL_SAVE) != 0;
-    if (ptt.down || paddle() || save_pending || retune)
+    if (ptt.down || paddle() || save_pending || retune) {
+#if RX_DEBUG
+        rx_debug_why[0] += ptt.down;
+        rx_debug_why[1] += paddle();
+        rx_debug_why[2] += save_pending;
+        rx_debug_why[3] += retune;
+#endif
         rx_stop();
+    }
 }
 
 /* Receives until PTT, a paddle in CW-P, a save or a retune outside the passband; the LO sits
@@ -545,13 +552,23 @@ static void receive(void)
 {
     uint32_t want = corrected(rx_hz());
     if (!radio_beacon_receive(want - RX_LO_OFFSET_HZ, &rx_lo_hz) || !rx_tune((int32_t)(want - rx_lo_hz), rx_mode())) {
+#if RX_DEBUG
+        rx_debug_why[4]++;
+#endif
         for (unsigned i = 0; i < TICK_HZ / 100; i++) { /* the PLL did not lock: 10 ms of panel and PTT, then again */
             delay_us(TICK_CYCLES / (CPU_HZ / 1000000));
             rx_tick();
         }
         return;
     }
+#if RX_DEBUG
+    rx_debug_why[6]++;
+    unsigned code = rx_run(rx_tick, TICK_HZ);
+    if (code)
+        rx_debug_why[5] = (uint16_t)code;
+#else
     rx_run(rx_tick, TICK_HZ);
+#endif
 }
 
 void app_main(void)

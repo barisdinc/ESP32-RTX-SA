@@ -261,6 +261,7 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 | AM | ±1 kHz'de yan bantlar −8 / −11.5 dBc (yaklaşık %65 modülasyon; asimetri kazanç kontrolünün faz kaymasından) |
 | FM | ±1, 2, 3, 4 kHz'de Bessel çizgileri ve sönmüş taşıyıcı: modülasyon indeksi 2.4, yani 2.4 kHz sapma |
 | Zamanlama | USB'de ekran sürekli yenilenirken en uzun tur 25 µs'nin 16.3 µs'si (ekran 41 parçada çizilir, her biri en fazla 6.4 µs) |
+| ILI9341 ekranla alma | debug imajı, `tools/rx_debug.py`: alırken çekirdek 0'ın yaklaşık %1 boş payı var (her 16 tick'te 4 µs ek iş sorun olmadı; her tick'te 1 µs ya da her 4 tick'te 2 µs, yakalamanın bankaları kaçırıp yeniden başlamasına yol açtı, ses kesintisi olarak duyuldu). Buna S metrenin ibresi yol açıyordu; ekrana her 8 tick'te bir adım ve 7 µs'den uzun adım olmadan, ekran sürekli yenilenirken 2 dakikada hiç yeniden başlama olmadı |
 | Ayarlar | flash'a yazıldı ve geri okundu; reset sonrası frekans ve WPM geri geldi |
 | Alıcı | USB, 0 dB kazançla PlutoSDR tonu, `tools/rx_debug.py` ile okundu: 31.25 ksps IQ'da gürültünün 47–52 dB üstünde, seste spektrumun ortancasının 80 dB üstünde 1.1 kHz ton; örnek kaybı yok; ton PlutoSDR'ın ayarının 4.5 kHz üstünde göründü |
 

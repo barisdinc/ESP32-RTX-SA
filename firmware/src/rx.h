@@ -19,6 +19,9 @@
 #endif
 #if RX_DEBUG
 extern uint32_t rx_debug_mark; /* cpu_cycles() when the last transmission ended: the status reports the time to the next run */
+/* In the status, counted by main.c: ticks that stopped a run for PTT, a paddle, a save, a retune; PLL not locked; the code of
+ * the last run that ended by itself (ESP_FAIL_*); runs started */
+extern uint16_t rx_debug_why[8];
 #endif
 
 void rx_init(void); /* PWM output and filter taps, once */

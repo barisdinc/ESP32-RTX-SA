@@ -262,6 +262,7 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 | AM | sidebands −8 / −11.5 dBc at ±1 kHz (about 65 % modulation; the asymmetry is the gain control's phase shift) |
 | FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |
 | Timing | worst loop pass 16.3 µs of 25 µs in USB with the display redrawing all the time (the screen is drawn in 41 parts, at most 6.4 µs each) |
+| Receiving with the ILI9341 screen | debug image, `tools/rx_debug.py`: core 0 has about 1 % to spare while receiving (extra work of 4 µs every 16 ticks was tolerated; 1 µs every tick, or 2 µs every 4, made the capture miss its banks and restart, heard as dropouts). The S meter's needle had caused that; with a screen step every 8 ticks and no step longer than about 7 µs, no restart in 2 minutes of the screen redrawn all the time |
 | Settings | written to and read back from the flash; frequency and WPM restored after a reset |
 | Receiver | USB, a PlutoSDR tone at 0 dB gain, read with `tools/rx_debug.py`: 47–52 dB above the noise in the 31.25 ksps IQ, a 1.1 kHz audio tone 80 dB above its spectrum's median; no lost samples; the tone appeared 4.5 kHz above the PlutoSDR's setting |
 

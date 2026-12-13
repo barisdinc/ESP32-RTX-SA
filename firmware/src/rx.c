@@ -99,7 +99,7 @@ static struct {
  *           read from the output queue itself
  *   status  'RXST', sequence, dial Hz, offset above the LO in Hz, mode, pairs lost, units dropped, slips,
  *           float mean I^2 + Q^2 of the 250 ksps input (full scale 1), samples in that mean, audio samples lost, microseconds
- *           from rx_debug_mark to the start of this run; every 0.25 s
+ *           from rx_debug_mark to the start of this run, then the uint16 rx_debug_why[8] (rx.h); every 0.25 s
  */
 #if RX_DEBUG
 #define DBG_PAIRS 7
@@ -108,6 +108,7 @@ static struct {
 #define DBG_STATUS_CYCLES (CPU_HZ / 4)
 static float dbg_iq[2 * DBG_SIZE];
 uint32_t rx_debug_mark;
+uint16_t rx_debug_why[8];
 static struct {
     unsigned head, tail, n, audio_tail;
     uint32_t seq, lost, audio_lost, status_last, switch_us;
@@ -144,8 +145,7 @@ static inline void dbg_send(uint32_t now)
         p[9] = dbg.n;
         p[10] = dbg.audio_lost;
         p[11] = dbg.switch_us;
-        for (unsigned k = 12; k < 16; k++)
-            p[k] = 0;
+        __builtin_memcpy(&p[12], rx_debug_why, 16);
         if (serial_try_write(p, sizeof p)) {
             dbg.seq++;
             dbg.status_last = now;

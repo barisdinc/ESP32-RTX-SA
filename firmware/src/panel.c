@@ -17,6 +17,7 @@
 #define LONG_TICKS (TICK_HZ * 8 / 10)       /* K2 held 0.8 s: cancel */
 #define REDRAW_TICKS (TICK_HZ / 20)         /* at most 20 screens a second */
 #define SPLASH_TICKS (TICK_HZ * 5)          /* the start-up logo: 5 s */
+#define TFT_RX_TICKS 8u                     /* while receiving: a screen step every 8 ticks (panel_tick) */
 #define BUS_STEPS 4u                        /* I2C steps a tick, about 7 us */
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
@@ -257,11 +258,20 @@ static char freq_mhz[8], freq_rest[8];
 
 static void freq_text(const struct settings *v, char *mhz, char *rest)
 {
-    uint64_t hz = v->dial_hz + (v->qo100 ? QO100_DOWNLINK_HZ : 0);
-    put_digits(mhz, (uint32_t)(hz / 1000000), hz >= 10000000000ull ? 5 : 4);
-    char *e = put_digits(rest, (uint32_t)(hz / 1000 % 1000), 3);
+    /* 32-bit only: it runs while receiving, where a 64-bit division (the ROM's __udivdi3) takes too long */
+    uint32_t m = v->dial_hz / 1000000, hz = v->dial_hz % 1000000;
+    if (v->qo100) {
+        m += (uint32_t)(QO100_DOWNLINK_HZ / 1000000);
+        hz += (uint32_t)(QO100_DOWNLINK_HZ % 1000000);
+        if (hz >= 1000000) {
+            hz -= 1000000;
+            m++;
+        }
+    }
+    put_digits(mhz, m, m >= 10000 ? 5 : 4);
+    char *e = put_digits(rest, hz / 1000, 3);
     *e++ = '.';
-    put_digits(e, (uint32_t)(hz % 1000 / 10), 2);
+    put_digits(e, hz % 1000 / 10, 2);
 }
 
 #if !PANEL_TFT
@@ -923,7 +933,13 @@ unsigned panel_tick(uint32_t in, enum panel_state state)
         draw(ui.part++);
     } else {
 #if PANEL_TFT
-        tft_poll();
+        /* While receiving, core 0 has little to spare: a few microseconds every tick, or a longer step now and then, made the
+         * capture miss its banks (rx_debug.py, a run that ended by itself). The screen gets a step every TFT_RX_TICKS ticks. */
+        static unsigned poll_wait;
+        if (ui.state != PANEL_RX || ++poll_wait >= TFT_RX_TICKS) {
+            poll_wait = 0;
+            tft_poll();
+        }
 #else
         oled_poll(BUS_STEPS);
 #endif

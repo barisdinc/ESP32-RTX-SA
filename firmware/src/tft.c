@@ -393,7 +393,7 @@ bool tft_poll(void)
 #include "soc/spi_mem_reg.h"
 
 #define NONE 0xFFFFFFFFu
-#define RUN 32u /* pixels a transfer: 64 bytes of RGB565 */
+#define RUN 16u /* pixels a transfer: 32 bytes of RGB565 */
 #define BG_STRIDE TFT_W
 
 enum kind { K_NONE, K_IMG, K_FILL, K_CELLS, K_NEEDLE };
@@ -415,7 +415,8 @@ static const struct tft_font *fonts;
 
 /* The slot being sent: its window (the slot's box, or one row of the needle), the next pixel, and a run being read. */
 static struct {
-    bool busy;
+    bool busy, scan; /* scan: the needle's next row is still being looked for (needle_row()) */
+    uint8_t prep;    /* steps of preparation left, one a call (prepare()): cells: characters to look up; needle: segments */
     uint8_t phase, id, n; /* n: pixels of the run being read from the flash, 0: none */
     struct slot s;
     uint16_t x, y, w, h, px, py;
@@ -508,11 +509,18 @@ static float coverage(const struct seg *g, float px, float py, float half)
     return d <= 0 ? 1 : d >= 1 ? 0 : 1 - d;
 }
 
-/* The next row of the needle's box that the old or the new needle crosses: its window; false when none is left. */
+/* The next row of the needle's box that the old or the new needle crosses: its window; false when none is left. A few rows a
+ * call (a call of tft_poll() must stay short): true with job.scan set when the next call is to look further. */
+#define SCAN_ROWS 4u
 static bool needle_row(void)
 {
-    unsigned segs = needle_drawn < 0 ? 2 : 4;
+    unsigned segs = needle_drawn < 0 ? 2 : 4, end = row_next + SCAN_ROWS;
+    job.scan = false;
     for (; row_next < WIN_Y1; row_next++) {
+        if (row_next >= end) {
+            job.scan = true;
+            return true;
+        }
         float y = row_next + 0.5f, lo = 1e9f, hi = -1e9f;
         for (unsigned i = 0; i < segs; i++) {
             const struct seg *g = &nd[i];
@@ -536,15 +544,12 @@ static bool needle_row(void)
     return false;
 }
 
-static void needle_start(void)
+
+/* Whether pixel centre px, py can be touched by segment g: within its rows and a few pixels across (the coverage is costly). */
+static bool near(const struct seg *g, float px, float py)
 {
-    int pos = (int)job.s.a;
-    nd[2] = nd[0];
-    nd[3] = nd[1];
-    segment(&nd[0], pos, 0, 0);
-    segment(&nd[1], pos, 2.5f, 3);
-    float top = nd[0].y0 < nd[2].y0 || needle_drawn < 0 ? nd[0].y0 : nd[2].y0;
-    row_next = (uint16_t)(top < WIN_Y0 ? WIN_Y0 : top);
+    float d = px - g->ax - (py - g->ay) * g->slope;
+    return py >= g->y0 && py <= g->y1 && d > -3.5f && d < 3.5f;
 }
 
 /* One pixel (RGB565) over the background: the shadow, then the needle (both under the hood). */
@@ -552,16 +557,23 @@ static unsigned needle_pixel(unsigned x, unsigned y, unsigned v)
 {
     if (x >= HOOD_X0 && x < HOOD_X1 && y >= HOOD_Y0)
         return v;
-    int r = (v >> 8) & 0xF8, g = (v >> 3) & 0xFC, b = (v << 3) & 0xF8;
     float px = x + 0.5f, py = y + 0.5f;
-    int a = (int)(70 * coverage(&nd[1], px, py, 1.1f));
-    r += (60 - r) * a >> 8;
-    g += (30 - g) * a >> 8;
-    b += (0 - b) * a >> 8;
-    a = (int)(255 * coverage(&nd[0], px, py, 0.9f));
-    r += (12 - r) * a >> 8;
-    g += (10 - g) * a >> 8;
-    b += (8 - b) * a >> 8;
+    bool shadow = near(&nd[1], px, py), needle = near(&nd[0], px, py);
+    if (!shadow && !needle)
+        return v;
+    int r = (v >> 8) & 0xF8, g = (v >> 3) & 0xFC, b = (v << 3) & 0xF8, a;
+    if (shadow) {
+        a = (int)(70 * coverage(&nd[1], px, py, 1.1f));
+        r += (60 - r) * a >> 8;
+        g += (30 - g) * a >> 8;
+        b += (0 - b) * a >> 8;
+    }
+    if (needle) {
+        a = (int)(255 * coverage(&nd[0], px, py, 0.9f));
+        r += (12 - r) * a >> 8;
+        g += (10 - g) * a >> 8;
+        b += (8 - b) * a >> 8;
+    }
     return (unsigned)(r & 0xF8) << 8 | (unsigned)(g & 0xFC) << 3 | (unsigned)b >> 3;
 }
 
@@ -686,6 +698,7 @@ static bool next_job(void)
     job.s = want[i];
     job.id = (uint8_t)i;
     job.busy = true;
+    job.scan = false;
     job.n = 0;
     job.x = job.s.x;
     job.y = job.s.y;
@@ -694,25 +707,43 @@ static bool next_job(void)
     job.px = job.py = 0;
     job.phase = 0;
     unsigned kind = job.s.kind & ~COVER;
+    job.prep = 0;
+    job.tw = 0;
     if (kind == K_CELLS) {
-        unsigned tw = 0;
-        for (unsigned c = 0; c < job.s.len; c++) {
-            unsigned f = job.s.inv == TFT_ALL || job.s.inv == c ? job.s.alt : job.s.font;
-            job.gw[c] = (uint8_t)glyph(&fonts[f], job.s.text[c], &job.go[c]);
-            tw += job.gw[c];
-        }
-        unsigned len = job.s.align == TFT_UP ? job.h : job.w;
-        tw = tw > len ? len : tw;
-        job.tw = (uint16_t)tw;
-        job.pad = (uint16_t)(job.s.align == 1 || job.s.align == TFT_UP ? (len - tw) / 2 : job.s.align == 2 ? len - tw : 0);
+        job.prep = job.s.len;
     } else if (kind == K_NEEDLE) {
-        needle_start();
-        if (!needle_row()) {
-            needle_drawn = (int)job.s.a;
-            job.busy = false;
-        }
+        nd[2] = nd[0];
+        nd[3] = nd[1];
+        job.prep = 2;
     }
     return true;
+}
+
+/* One step of a slot's preparation, so that no call of tft_poll() runs long: a character of a cells slot (its picture looked up),
+ * or a segment of the needle (the needle, then its shadow; then its rows are looked for). */
+static void prepare(void)
+{
+    const struct slot *s = &job.s;
+    if ((s->kind & ~COVER) == K_CELLS) {
+        unsigned c = s->len - job.prep, f = s->inv == TFT_ALL || s->inv == c ? s->alt : s->font;
+        job.gw[c] = (uint8_t)glyph(&fonts[f], s->text[c], &job.go[c]);
+        job.tw = (uint16_t)(job.tw + job.gw[c]);
+        if (--job.prep)
+            return;
+        unsigned len = s->align == TFT_UP ? job.h : job.w, tw = job.tw > len ? len : job.tw;
+        job.tw = (uint16_t)tw;
+        job.pad = (uint16_t)(s->align == 1 || s->align == TFT_UP ? (len - tw) / 2 : s->align == 2 ? len - tw : 0);
+        return;
+    }
+    int pos = (int)s->a;
+    if (job.prep-- == 2) {
+        segment(&nd[0], pos, 0, 0);
+        return;
+    }
+    segment(&nd[1], pos, 2.5f, 3);
+    float top = nd[0].y0 < nd[2].y0 || needle_drawn < 0 ? nd[0].y0 : nd[2].y0;
+    row_next = (uint16_t)(top < WIN_Y0 ? WIN_Y0 : top);
+    job.scan = true; /* the rows next */
 }
 
 /* The run at the next pixel: its length, and where it is in ui.bin (NONE: a flat colour, *color). */
@@ -730,7 +761,7 @@ static unsigned run(uint32_t *at, uint16_t *color)
         return n;
     case K_NEEDLE:
         *at = UI_BG_OFFSET + 2u * ((uint32_t)job.y * BG_STRIDE + job.x + job.px);
-        return n < 12 ? n : 12; /* each pixel is computed: shorter runs keep a call short */
+        return n < 2 ? n : 2; /* each pixel is computed: short runs keep a call short */
     default: { /* cells */
         unsigned x = job.px;
         *color = fonts[s->font].bg;
@@ -831,6 +862,15 @@ bool tft_poll(void)
         return false;
     if (!job.busy)
         return true;
+    if (job.prep) {
+        prepare();
+        return true;
+    }
+    if (job.scan) {
+        if (!needle_row())
+            done();
+        return true;
+    }
     uint32_t w[2];
     uint8_t *b = (uint8_t *)w;
     switch (job.phase) {
@@ -872,5 +912,6 @@ bool tft_poll(void)
     }
     return true;
 }
+
 
 #endif
