@@ -63,7 +63,7 @@ MAX9814 microphone module, buttons.</sub></p>
 | TX equaliser | LOW (shelf at 500 Hz), MID (peak at 1.2 kHz), HIGH (shelf at 2 kHz), levels 1–10: 5 is flat, 3 dB a step (−12 to +15 dB) |
 | Display | **ILI9341 2.8" 320×240 SPI TFT** (the default; ILI9488 4" 480×320 with `make SCREEN=ili9488`), or a 128×64 OLED, **SH1106 (1.3") or SSD1306 (0.96")** (`make SCREEN=oled`, `OLED_SH1106`; found at I2C address 0x3C or 0x3D); see [ILI9341 display](#ili9341-display) |
 | Controls | EC11 encoder with push button, K1 K2 K3, PTT, a CW paddle (optional); operated like [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) |
-| Settings | frequency, mode, WPM, equaliser, crystal drift correction (X), QO-100 mode and its offsets are kept in the flash |
+| Settings | frequency, mode, WPM, equaliser, crystal drift correction (X), QO-100 mode, its offsets and the volume are kept in the flash |
 | Offsets | RX and TX of ±999.99 kHz from the dial, in every mode |
 | QO-100 | the screen shows the downlink (dial + 8089.5 MHz); PTT transmits in the selected mode as usual |
 | Frequency stability | the thermal drift correction of esp32-sdr-trx (on-chip temperature sensor and a crystal model), switched off on the panel (X) for a GPSDO reference; a crystal offset is set at build time |
@@ -201,6 +201,8 @@ At power-up the radio receives (**RX**) until PTT is pressed, or in CW-P a paddl
 - **QO OFF / QO-100.** QO-100 mode, see below.
 - **RX, TX.** The receive and transmit offsets in kHz, in every mode: the radio receives at the dial plus RX and transmits
   at the dial plus TX. K1 and K2 move the cursor over the 100 kHz to 10 Hz digits.
+- **VOL.** The receive volume, 0 (off) to 20 in 2 dB steps; 17 is the level the radio had before there was a control. It
+  changes while you turn the encoder, and a cancel returns to the old level.
 
 ### QO-100 mode
 

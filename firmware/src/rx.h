@@ -35,3 +35,5 @@ unsigned rx_run(void (*tick)(void), uint32_t tick_hz);
 void rx_stop(void);
 /* The AGC's level: the audio's recent peak before the gain, from AGC_FLOOR (about 1/8600, no signal) up; 1 is full scale. */
 float rx_level(void);
+/* The audio volume, settings.volume: 0 (off) .. VOL_MAX, 2 dB a step; cheap when it did not change (every tick). */
+void rx_volume(unsigned step);

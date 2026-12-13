@@ -11,10 +11,11 @@
 #endif
 
 #define SECTOR_ADDRESS 0x9000u /* the first sector of the `nvs` partition of the partition table in flash/ */
-#define MAGIC 0x36585452u      /* "RTX6": RTX5 had no thermal switch, RTX4 no CW-P mode, RTX3 no equaliser, RTX2 an output level
+#define MAGIC 0x37585452u      /* "RTX7": RTX6 had no volume, RTX5 no thermal switch, RTX4 no CW-P mode, RTX3 no equaliser, RTX2 an output level
                                   * and a display type */
-#define MAGIC_RTX5 0x35585452u /* read as RTX6 with the thermal switch on */
-_Static_assert(sizeof(struct settings) == 20, "RTX5 and RTX6 share the record layout");
+#define MAGIC_RTX6 0x36585452u /* read as RTX7 with the volume at VOL_DEFAULT */
+#define MAGIC_RTX5 0x35585452u /* read as RTX7 with the thermal switch on and the volume at VOL_DEFAULT */
+_Static_assert(sizeof(struct settings) == 20, "RTX5, RTX6 and RTX7 share the record layout");
 
 struct record {
     uint32_t magic;
@@ -41,7 +42,7 @@ static uint32_t checksum(const struct record *r)
 static bool valid(const struct settings *s)
 {
     return s->dial_hz >= DIAL_MIN_HZ && s->dial_hz <= DIAL_MAX_HZ && s->mode < MODE_COUNT && s->wpm >= WPM_MIN &&
-           s->wpm <= WPM_MAX && s->qo100 <= 1 && s->thermal <= 1 && s->eq[0] >= 1 && s->eq[0] <= EQ_MAX && s->eq[1] >= 1 &&
+           s->wpm <= WPM_MAX && s->qo100 <= 1 && s->thermal <= 1 && s->volume <= VOL_MAX && s->eq[0] >= 1 && s->eq[0] <= EQ_MAX && s->eq[1] >= 1 &&
            s->eq[1] <= EQ_MAX && s->eq[2] >= 1 && s->eq[2] <= EQ_MAX && s->rx_off_hz >= -OFFSET_MAX_HZ &&
            s->rx_off_hz <= OFFSET_MAX_HZ && s->tx_off_hz >= -OFFSET_MAX_HZ && s->tx_off_hz <= OFFSET_MAX_HZ;
 }
@@ -56,10 +57,13 @@ COLD(settings_load) void settings_load(const struct settings *defaults)
     Cache_Resume_ICache(i);
     if (ok != ESP_ROM_SPIFLASH_RESULT_OK || r.check != checksum(&r))
         return;
-    if (r.magic == MAGIC_RTX5) /* the same layout, the thermal switch in what was padding: kept, with the switch on */
-        r.s.thermal = 1;
-    else if (r.magic != MAGIC)
+    if (r.magic == MAGIC_RTX5 || r.magic == MAGIC_RTX6) { /* the same layout: the switch and the volume in what was padding */
+        if (r.magic == MAGIC_RTX5)
+            r.s.thermal = 1;
+        r.s.volume = VOL_DEFAULT;
+    } else if (r.magic != MAGIC) {
         return;
+    }
     if (valid(&r.s))
         settings = r.s;
 }

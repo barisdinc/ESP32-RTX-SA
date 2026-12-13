@@ -21,7 +21,7 @@
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
 
-enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_X, F_EQ, F_RXOFF, F_TXOFF, F_N, /* the main screen */
+enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_X, F_EQ, F_RXOFF, F_TXOFF, F_VOL, F_N, /* the main screen */
              F_EQ_BACK = F_N, F_LOW, F_MID, F_HIGH, F_ALL };       /* the equaliser screen */
 enum event { E_NONE, E_NEXT, E_PREV, E_OK, E_CANCEL };
 enum button_index { B_K1, B_K2, B_K3, B_SW, B_N };
@@ -42,13 +42,14 @@ struct button {
     uint32_t count, held;
 };
 
-#define PARTS (PANEL_TFT == 1 ? 18u : PANEL_TFT ? 21u : 41u) /* the main screen is drawn in this many parts, one a tick (P_COUNT below) */
+#define PARTS (PANEL_TFT == 1 ? 19u : PANEL_TFT ? 22u : 42u) /* the main screen is drawn in this many parts, one a tick (P_COUNT below) */
 
 static struct {
     bool edit, dirty, eq_screen;
     uint8_t sel, cur, ocur; /* field, frequency cursor, offset cursor */
     struct settings ed; /* the values being edited */
     uint32_t old_hz;    /* the frequency before the edit, for a cancel */
+    uint8_t old_vol;    /* the volume, likewise */
     unsigned enc_state;
     int enc_acc;
     unsigned part, wait; /* drawing: the next part (PARTS: none), ticks to the next redraw */
@@ -149,6 +150,10 @@ static unsigned edit_value(int d)
     case F_WPM:
         e->wpm = (uint8_t)clamp(e->wpm + d, WPM_MIN, WPM_MAX);
         return 0;
+    case F_VOL:
+        e->volume = (uint8_t)clamp(e->volume + d, 0, VOL_MAX);
+        settings.volume = e->volume; /* heard at once */
+        return 0;
     case F_QO:
         e->qo100 ^= d & 1;
         return 0;
@@ -173,6 +178,7 @@ static unsigned edit_value(int d)
 static unsigned cancel(void)
 {
     ui.edit = false;
+    settings.volume = ui.old_vol;
     if (ui.sel == F_FREQ && settings.dial_hz != ui.old_hz) {
         settings.dial_hz = ui.old_hz;
         return PANEL_TUNE;
@@ -191,6 +197,7 @@ static unsigned dispatch(enum event e)
             }
             ui.ed = settings;
             ui.old_hz = settings.dial_hz;
+            ui.old_vol = settings.volume;
             ui.edit = true;
             return 0;
         }
@@ -370,6 +377,7 @@ static void draw_eq(unsigned part, const struct settings *v)
  *   2400  2 7 7 . 0 0
  *
  *   QO OFF WPM 15 X ON   EQ    QO-100 (downlink shown), CW speed, X: crystal drift correction; EQ opens the equaliser screen
+ *   VOL 17                     the receive audio volume
  *   RX+000.00     TX+000.00    receive and transmit offsets in kHz (in every mode)
  *
  * The digit under the frequency cursor is inverted while edited. In QO-100 mode the frequency shown is the downlink, 10489 and
@@ -384,7 +392,7 @@ static void draw_eq(unsigned part, const struct settings *v)
 static unsigned huge_x(unsigned c) { return HUGE_LEFT + HUGE_STEP * c - (c > 3 ? 4 * HUGE_X : 0); }
 
 /* The main screen's parts, one a tick: each costs at most a few microseconds of the 25 us. */
-enum { P_TEXT, P_LEFT, P_MHZ, P_BIG = P_MHZ + 5, P_MARK = P_BIG + 6 * 5, P_ROW, P_RXOFF, P_TXOFF, P_COUNT };
+enum { P_TEXT, P_LEFT, P_MHZ, P_BIG = P_MHZ + 5, P_MARK = P_BIG + 6 * 5, P_ROW, P_VOL, P_RXOFF, P_TXOFF, P_COUNT };
 _Static_assert(PARTS == P_COUNT, "PARTS");
 
 static void draw(unsigned part)
@@ -436,6 +444,9 @@ static void draw(unsigned part)
         field(5, 40, s, F_WPM);
         field(5, 82, v->thermal ? "X ON" : "X OFF", F_X);
         field(5, 116, "EQ", F_EQ);
+    } else if (part == P_VOL) {
+        put_digits(put_text(s, "VOL "), v->volume, 2);
+        field(6, 0, s, F_VOL);
     } else if (part == P_RXOFF) {
         oled_clear(7);
         offset(0, "RX", v->rx_off_hz, F_RXOFF);
@@ -454,7 +465,7 @@ static void draw(unsigned part)
  *    2400.277.00                              the frequency, digits 24 x 56 (42 x 84) pixels
  *
  *   QO OFF      WPM 15      X ON        EQ    2 (3) times the size
- *   RX+000.00               TX+000.00
+ *   RX+000.00     VOL 17    TX+000.00    the offsets and the receive audio volume
  *
  * A selected field is yellow and underlined, an edited one black on yellow (the frequency and the offsets: the digit under the
  * cursor). The equaliser screen has EQ and the state at the top and a row for each band: its name, a bar of ten segments and the
@@ -506,7 +517,7 @@ static void draw(unsigned part)
 #define DIGIT_W (6u * FREQ_SX)
 static const uint8_t freq_char[DIGITS] = {3, 4, 6, 7, 8, 10, 11}; /* the cursor digits in " 2400.277.00" */
 
-enum { P_TEXT, P_MODE, P_STATE, P_FREQ, P_QO = P_FREQ + 12, P_WPM, P_X, P_EQ, P_RXOFF, P_TXOFF, P_COUNT }; /* also the slots */
+enum { P_TEXT, P_MODE, P_STATE, P_FREQ, P_QO = P_FREQ + 12, P_WPM, P_X, P_EQ, P_RXOFF, P_TXOFF, P_VOL, P_COUNT }; /* also the slots */
 _Static_assert(PARTS == P_COUNT && P_COUNT <= TFT_SLOTS, "PARTS"); /* slot ids 0 .. P_COUNT - 1 */
 
 static char freq12[13]; /* " 2400.277.00" or "10489.777.00" */
@@ -612,6 +623,9 @@ static void draw(unsigned part)
         offset(P_RXOFF, M, "RX", v->rx_off_hz, F_RXOFF);
     } else if (part == P_TXOFF) {
         offset(P_TXOFF, TFT_W - M - 54 * ROW_S, "TX", v->tx_off_hz, F_TXOFF);
+    } else if (part == P_VOL) {
+        put_digits(put_text(s, "VOL "), v->volume, 2);
+        field(P_VOL, (TFT_W - 36 * ROW_S) / 2, OFF_Y, 6, s, ROW_S, F_VOL, C_TEXT, TFT_NONE);
     }
 }
 
@@ -622,7 +636,7 @@ static void draw(unsigned part)
  *
  *   +-------------------+--------------------------------+
  *   |  S meter, needle  | VFO A  MODE       S9    RX/TX  |   mode badge; S reading; what the radio does
- *   |  lit from behind  | WPM 15                         |   CW speed (CW-P only)
+ *   |  lit from behind  | WPM 15            VOL 17       |   CW speed (CW-P only); the receive audio volume
  *   |                   | [M| 7 7 7. 0 0 ]  LED digits   |   the MHz turned (read upwards), kHz and 10 Hz
  *   |                   | [QO-100] X ON   EQ   AGC       |   QO-100 mode, crystal drift correction, the equaliser
  *   |                   | RIT -012.34  XIT +000.00       |   receive and transmit offsets (kHz), lit when not zero
@@ -641,17 +655,17 @@ static void draw(unsigned part)
 #define C_BAR_OFF 0x1142u
 
 enum { S_BG, S_LOWER, S_MODE, S_SM, S_STATE, S_MHZ, S_QO, S_LED, S_WPM, S_X, S_RIT, S_RXOFF, S_XIT, S_TXOFF, S_NEEDLE,
-       S_EQT, S_EQL, S_EQBAR = S_EQL + 3, S_EQREST = S_EQBAR + 3, S_EQV = S_EQREST + 3, S_UNMARK = S_EQV + 3, S_MARK, S_COUNT };
+       S_EQT, S_EQL, S_EQBAR = S_EQL + 3, S_EQREST = S_EQBAR + 3, S_EQV = S_EQREST + 3, S_UNMARK = S_EQV + 3, S_MARK, S_VOL, S_COUNT };
 _Static_assert(S_COUNT <= TFT_SLOTS, "slots");
 
 enum { P_TEXT, P_LOWER, P_MODE, P_STATE, P_MHZ, P_QO, P_LED, P_WPM, P_X, P_RIT, P_RXOFF, P_XIT, P_TXOFF, P_EQT, P_EQB,
-       P_MARK = P_EQB + 3, P_COUNT };
+       P_MARK = P_EQB + 3, P_VOL, P_COUNT };
 _Static_assert(PARTS == P_COUNT, "PARTS");
 
 /* The line under each field (enum field order): x, y, w. */
 static const uint16_t marks[F_ALL][3] = {
     {PX + 47, 19, 32}, {PX + 6, 74, 147}, {PX + 8, 86, 40}, {PX + 8, 34, 40}, {PX + 52, 86, 32}, {PX + 90, 86, 16},
-    {PX + 8, 102, 70}, {PX + 82, 102, 70}, {8, 131, 100}, {10, 159, 50}, {10, 189, 50}, {10, 219, 50},
+    {PX + 8, 102, 70}, {PX + 82, 102, 70}, {PX + 110, 34, 40}, {8, 131, 100}, {10, 159, 50}, {10, 189, 50}, {10, 219, 50},
 };
 
 static int shown = -1;  /* the screen on the display: -1 none yet, 0 main, 1 equaliser */
@@ -780,6 +794,10 @@ static void draw(unsigned part)
         return;
     case P_MARK:
         mark();
+        return;
+    case P_VOL:
+        put_digits(put_text(s, "VOL "), v->volume, 2);
+        tft_cells(S_VOL, PX + 110, 23, 40, UI_F_INFO, UI_F_INFO_EDIT, edited(F_VOL) ? TFT_ALL : TFT_NONE, 2, s);
         return;
     default:
         if (ui.eq_screen)

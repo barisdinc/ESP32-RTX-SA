@@ -63,7 +63,7 @@ MAX9814 mikrofon modülü, butonlar.</sub></p>
 | TX ekolayzeri | LOW (500 Hz'de raf), MID (1.2 kHz'de tepe), HIGH (2 kHz'de raf), seviye 1–10: 5 düz, adım 3 dB (−12 ile +15 dB) |
 | Ekran | **ILI9341 2.8" 320×240 SPI TFT** (varsayılan; `make SCREEN=ili9488` ile ILI9488 4" 480×320) veya 128×64 OLED, **SH1106 (1.3") veya SSD1306 (0.96")** (`make SCREEN=oled`, `OLED_SH1106`; I2C adresi 0x3C veya 0x3D otomatik bulunur); bkz. [ILI9341 ekran](#ili9341-ekran) |
 | Kontroller | butonlu EC11 enkoder, K1 K2 K3, PTT, bir CW paddle (isteğe bağlı); kullanım [ESP32-DATV-SA](https://github.com/barisdinc/ESP32-DATV-SA) ile aynı |
-| Ayarlar | frekans, mod, WPM, ekolayzer, kristal kayma düzeltmesi (X), QO-100 modu ve ofsetleri flash'ta saklanır |
+| Ayarlar | frekans, mod, WPM, ekolayzer, kristal kayma düzeltmesi (X), QO-100 modu, ofsetleri ve ses seviyesi flash'ta saklanır |
 | Ofsetler | ayarlı frekanstan ±999.99 kHz RX ve TX, her modda |
 | QO-100 | ekranda downlink görünür (frekans + 8089.5 MHz); PTT seçili modda her zamanki gibi gönderir |
 | Frekans kararlılığı | esp32-sdr-trx'in termal kayma düzeltmesi (çip üstü sıcaklık sensörü ve kristal modeli), GPSDO referansı için panelden (X) kapatılır; kristal hatası derleme sırasında girilir |
@@ -199,6 +199,8 @@ Açılışta telsiz PTT'ye, CW-P'de ise bir paddle koluna basılana kadar alır 
 - **QO OFF / QO-100.** QO-100 modu, aşağıya bakın.
 - **RX, TX.** kHz cinsinden alma ve gönderme ofsetleri, her modda: telsiz ayarlı frekans artı RX'te alır, artı TX'te gönderir. K1 ve K2 imleci 100 kHz ile 10 Hz haneleri arasında
   gezdirir.
+- **VOL.** Alınan sesin seviyesi, 0 (kapalı) ile 20 arası, adımı 2 dB; 17, ayar gelmeden önceki seviyedir. Enkoderi
+  çevirdikçe değişir, iptal eski seviyeye döndürür.
 
 ### QO-100 modu
 

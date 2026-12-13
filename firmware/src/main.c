@@ -531,6 +531,7 @@ static void rx_tick(void)
     button_poll(&dash, in, PADDLE_DEBOUNCE_TICKS);
     unsigned ev = panel_tick(in, PANEL_RX);
     panel_meter(rx_level());
+    rx_volume(settings.volume);
     /* A confirmed change is saved, and the receiver restarts with it (the mode filter is designed outside a run). */
     bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(rx_hz()) - rx_lo_hz), rx_mode());
     save_pending |= (ev & PANEL_SAVE) != 0;
@@ -556,7 +557,8 @@ static void receive(void)
 void app_main(void)
 {
     static const struct settings defaults = {
-        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM, .eq = {EQ_FLAT, EQ_FLAT, EQ_FLAT}, .thermal = 1};
+        .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM, .eq = {EQ_FLAT, EQ_FLAT, EQ_FLAT}, .thermal = 1,
+        .volume = VOL_DEFAULT};
     platform_init();
     settings_load(&defaults);
     radio_init();

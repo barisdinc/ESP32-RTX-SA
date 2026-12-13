@@ -280,8 +280,11 @@ static inline void audio_out(uint32_t now)
     pwm_write(audio[rx.audio_tail++ % AUDIO_SIZE]);
 }
 
+static float volume = 1; /* rx_volume() */
+
 static inline void audio_put(float x)
 {
+    x *= volume;
     x = x > 1 ? 1 : x < -1 ? -1 : x;
     if (rx.audio_head - rx.audio_tail >= AUDIO_SIZE)
         return; /* the output is behind: drop */
@@ -518,3 +521,20 @@ unsigned rx_run(void (*tick)(void), uint32_t tick_hz)
 void rx_stop(void) { capture_stop = 1; }
 
 float rx_level(void) { return rx.agc; }
+
+void rx_volume(unsigned step)
+{
+    static unsigned now = VOL_DEFAULT;
+    if (step == now)
+        return;
+    now = step;
+    float g = 0; /* 0: off */
+    if (step) {
+        g = 1;
+        for (unsigned i = step; i < VOL_DEFAULT; i++)
+            g *= 0.7943282f; /* -2 dB */
+        for (unsigned i = VOL_DEFAULT; i < step; i++)
+            g *= 1.2589254f; /* +2 dB */
+    }
+    volume = g;
+}

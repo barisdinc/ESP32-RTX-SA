@@ -524,8 +524,8 @@ static void text_fonts(void)
     up_cells("MHZ", &font_small, " 0123456789", MHZ_H, 10, GLASS, 70, 110, 235);
     up_cells("MHZ_CUR", &font_small, " 0123456789", MHZ_H, 10, GLASS, 235, 150, 40);
     /* the fields of the row under the LED window */
-    cells("INFO", &font_tiny, " 0123456789WPMXONF", 11, 9, PANEL_BG, DIM);
-    cells("INFO_EDIT", &font_tiny, " 0123456789WPMXONF", 11, 9, 255, 200, 90, DARK);
+    cells("INFO", &font_tiny, " 0123456789WPMXONFVL", 11, 9, PANEL_BG, DIM);
+    cells("INFO_EDIT", &font_tiny, " 0123456789WPMXONFVL", 11, 9, 255, 200, 90, DARK);
     /* the offsets (kHz) */
     cells("OFF_ON", &font_small, " 0123456789+-.", 14, 11, PANEL_BG, 205, 180, 100);
     cells("OFF_OFF", &font_small, " 0123456789+-.", 14, 11, PANEL_BG, 92, 100, 108);
