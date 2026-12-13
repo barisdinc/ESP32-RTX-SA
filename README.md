@@ -121,7 +121,7 @@ with an instrumented build.
 | **12** | **RX/TX** out | high while transmitting, low while receiving: switches an external LNA and PA (or a sequencer) |
 | 48 and 38 | RGB LED | the board's own WS2812: green while receiving, red while transmitting (v1.0 boards and most copies use 48, v1.1 uses 38; both are driven) |
 | **1** | microphone **OUT** | ADC1 channel 0, 0 to 3.1 V |
-| **18** | audio **out** | PWM, 78 kHz carrier: an RC low-pass (for example 1 kΩ + 100 nF) and a small amplifier to a speaker or headphones |
+| **18** | audio **out** | PWM, 156 kHz carrier: two RC low-pass stages (1 kΩ + 100 nF, then 10 kΩ + 10 nF) and a small amplifier to a speaker or headphones; with a single stage a class D amplifier (PAM8403) whistles, its switching beating with the carrier |
 
 All inputs use the internal pull-ups and are active low. GPIO 12 floats for a few milliseconds after a reset: give the
 LNA / PA switch a 10 kΩ pull-down so that it starts in RX. GPIO 0, 3, 45 and 46 (strapping pins), 19 and 20 (USB) and 26–37

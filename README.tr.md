@@ -121,7 +121,7 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | **12** | **RX/TX** çıkışı | gönderirken high, alırken low: harici bir LNA ve PA'yı (veya bir sıralayıcıyı) anahtarlar |
 | 48 ve 38 | RGB LED | kartın kendi WS2812'si: dinlerken yeşil, gönderirken kırmızı (v1.0 kartlar ve çoğu kopya 48, v1.1 38 kullanır; ikisi birden sürülür) |
 | **1** | mikrofon **OUT** | ADC1 kanal 0, 0–3.1 V |
-| **18** | ses **çıkışı** | PWM, 78 kHz taşıyıcı: bir RC alçak geçiren (örneğin 1 kΩ + 100 nF) ve küçük bir yükselteçle hoparlöre veya kulaklığa |
+| **18** | ses **çıkışı** | PWM, 156 kHz taşıyıcı: iki RC alçak geçiren kat (1 kΩ + 100 nF, ardından 10 kΩ + 10 nF) ve küçük bir yükselteçle hoparlöre veya kulaklığa; tek katla D sınıfı bir yükselteç (PAM8403) ıslık çalar, anahtarlaması taşıyıcıyla vuru yapar |
 
 Bütün girişlerde dahili pull-up açıktır ve hepsi low'da aktiftir. GPIO 12 resetten sonra birkaç milisaniye boşta kalır:
 LNA / PA anahtarının RX'te başlaması için ona 10 kΩ'luk bir pull-down ekleyin. GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB) ve 26–37 (flash,

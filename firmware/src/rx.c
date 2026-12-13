@@ -36,7 +36,8 @@
 #define AUDIO_PRIME 48u          /* samples queued before the output starts (3 ms) */
 #define AUDIO_RATE 15625u
 #define AUDIO_CYCLES (CPU_HZ / AUDIO_RATE)
-#define PWM_BITS 10              /* 80 MHz / 1024 = 78.125 kHz */
+#define PWM_BITS 9               /* 80 MHz / 512 = 156.25 kHz: far from the switching of a class D amplifier (PAM8403), which
+                                    * beat with 78 kHz into a whistle */
 #define PWM_MID (1u << (PWM_BITS - 1 + 4)) /* the duty register has 4 fraction bits */
 #define PWM_SPAN (PWM_MID * 15 / 16)
 
