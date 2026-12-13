@@ -17,8 +17,8 @@ wav = sys.argv[4] if len(sys.argv) > 4 else None
 PWM_MID, PWM_SPAN = 1 << 12, (1 << 12) * 15 // 16
 AFS = 15625
 FS = 31250.0
-MODES = ["CW", "USB", "LSB", "AM", "FM"]
-CENTER = {1: 1500, 2: -1500}
+MODES = ["CW", "CW-P", "USB", "LSB", "AM", "FM"]  # settings.h; rx.c gets CW for CW-P
+CENTER = {2: 1500, 3: -1500}
 
 fd = os.open(port, os.O_RDWR | os.O_NOCTTY)
 a = termios.tcgetattr(fd)
@@ -56,7 +56,7 @@ if seqs:
 for s in status[-4:]:
     seq, dial, off, mode, lost, dropped, slips, power, n, alost, switch_us, *why = s
     db = 10 * np.log10(power) if power > 0 else -999
-    print(f"dial {dial/1e6:.6f} MHz, offset {off} Hz, {MODES[mode] if mode < 5 else mode}, input {db:.1f} dBFS ({n} samples), "
+    print(f"dial {dial/1e6:.6f} MHz, offset {off} Hz, {MODES[mode] if mode < len(MODES) else mode}, input {db:.1f} dBFS ({n} samples), "
           f"lost {lost}, audio lost {alost}, dropped {dropped}, slips {slips}, TX end to RX start {switch_us / 1000:.1f} ms")
     print(f"  runs {why[6]}; stopped (ticks): PTT {why[0]}, paddle {why[1]}, save {why[2]}, retune {why[3]}; PLL not locked "
           f"{why[4]}; last run that ended by itself: code {why[5]}")
