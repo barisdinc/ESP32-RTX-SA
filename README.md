@@ -141,12 +141,23 @@ fields and buttons work as on the OLED (see Operation), only larger and in colou
 |---|---|
 | top | the mode (USB, CW, ...), three times the font size; at the right **RX** on green or **TX** on red |
 | frequency | the whole frequency (`2400.277.00`, or the downlink `10489.777.00` in QO-100 mode), digits 24×56 pixels |
-| fields | **QO OFF / QO-100**, **WPM**, **X ON / X OFF**, **EQ**, twice the font size |
+| fields | **QO OFF / QO-100**, **WPM**, **SPAN**, **LVL**, **VOL**, **X ON / X OFF**, **EQ**, twice the font size |
 | bottom | the **RX** and **TX** offsets in kHz |
 
 A selected field is yellow and underlined. While it is edited it is black on yellow; for the frequency and the offsets only
 the digit under the cursor is. The equaliser screen shows **LOW**, **MID** and **HIGH**, each with a bar of ten segments and
 its level.
+
+**Waterfall and spectrum.** The right of the screen shows the received band around the dial, the frequency running down
+(the lowest at the top, the dial in the middle on a line): a waterfall whose newest line enters at the right and moves left,
+and beside it the spectrum of that line, bars from the waterfall's side with a pale yellow trace along their ends. **SPAN**
+chooses the width: 5, 10, 25 or 50 kHz (the default); **LVL** (1–9, 5 by default) moves the colour scale 3 dB a step, a higher
+level showing weaker signals. The scale spans 36 dB above a noise floor it follows. Both take effect at once and are not
+saved. The work is on core 1, between the capture's polls (`firmware/src/spectrum.c`): the 250 ksps IQ is shifted so the
+dial is at 0 Hz, halved 2 to 5 times by half-band filters, and taken through a 256-point FFT with a Hann window; the power is
+averaged over the blocks made while the screen draws the line before (30 a second at 5 kHz, 170 at 50 kHz). About 8 lines a
+second reach the screen. Core 0 only draws: the controller's vertical scroll moves the waterfall, so a new line is one column
+of pixels. After a retune the first line only finds the noise floor and is not shown.
 
 **Wiring** (module → ESP32-S3): SDI (MOSI) → GPIO 8, SCK → 9, DC/RS → 13, RESET → 14, CS → 21, LED → 3V3, VCC → 3V3 (or 5 V
 if the module has its own regulator), GND → GND. SDO (MISO) and the touch pins (T_*) stay open. These are the OLED's two pins
@@ -263,6 +274,7 @@ On one ESP32-S3-DevKitC-1 compatible board, received with a PlutoSDR. A 1 kHz te
 | FM | Bessel lines at ±1, 2, 3, 4 kHz with the carrier nulled: modulation index 2.4, i.e. 2.4 kHz deviation |
 | Timing | worst loop pass 16.3 µs of 25 µs in USB with the display redrawing all the time (the screen is drawn in 41 parts, at most 6.4 µs each) |
 | Receiving with the ILI9341 screen | debug image, `tools/rx_debug.py`: core 0 has about 1 % to spare while receiving (extra work of 4 µs every 16 ticks was tolerated; 1 µs every tick, or 2 µs every 4, made the capture miss its banks and restart, heard as dropouts). The S meter's needle had caused that; with a screen step every 8 ticks and no step longer than about 7 µs, no restart in 2 minutes of the screen redrawn all the time |
+| Waterfall and spectrum | debug image, `tools/rx_debug.py`, QO-100 beacon at 10489.750: the beacon above the dial where USB hears it; 5 kHz span 29.6 blocks and 8.6 lines a second, 50 kHz 173 blocks and 7.7 lines; no capture restart in 25 s at each span, the audio continuous; the longest step on core 1 9 µs |
 | Settings | written to and read back from the flash; frequency and WPM restored after a reset |
 | Receiver | USB, a PlutoSDR tone at 0 dB gain, read with `tools/rx_debug.py`: 47–52 dB above the noise in the 31.25 ksps IQ, a 1.1 kHz audio tone 80 dB above its spectrum's median; no lost samples; the tone appeared 4.5 kHz above the PlutoSDR's setting |
 
@@ -292,7 +304,8 @@ firmware/
   src/rx.c          receiver: NCO, filters, demodulators, AGC, PWM audio
   src/capture.c ... IQ capture and decimator (from esp32-sdr-trx)
   src/panel.c       front panel: fields, encoder, buttons, screen
-  src/tft.c         ILI9341 / ILI9488 driver: SPI, text boxes sent a few pixels a tick
+  src/tft.c         ILI9341 / ILI9488 driver: SPI, text boxes sent a few pixels a tick, the waterfall's scroll
+  src/spectrum.c    waterfall and spectrum lines, made on core 1
   src/oled.c        SSD1306 / SH1106 driver, non-blocking bit-banged I2C
   src/font.c        the 5x7 font of both displays
   src/settings.c    settings record in the flash (ROM SPI flash routines)

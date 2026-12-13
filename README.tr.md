@@ -141,11 +141,22 @@ butonlar OLED'deki gibi çalışır (bkz. Kullanım), yalnızca daha büyük ve 
 |---|---|
 | üst | mod (USB, CW, ...), fontun üç katı; sağda yeşil üstünde **RX** veya kırmızı üstünde **TX** |
 | frekans | frekansın tamamı (`2400.277.00`, QO-100 modunda downlink `10489.777.00`), haneler 24×56 piksel |
-| alanlar | **QO OFF / QO-100**, **WPM**, **X ON / X OFF**, **EQ**, fontun iki katı |
+| alanlar | **QO OFF / QO-100**, **WPM**, **SPAN**, **LVL**, **VOL**, **X ON / X OFF**, **EQ**, fontun iki katı |
 | alt | kHz cinsinden **RX** ve **TX** ofsetleri |
 
 Seçili alan sarı ve altı çizilidir. Düzenlenirken sarı zemin üstünde siyahtır; frekans ve ofsetlerde yalnızca imlecin
 altındaki hane. Ekolayzer ekranı **LOW**, **MID** ve **HIGH**'ı on parçalı bir çubuk ve seviyesiyle gösterir.
+
+**Şelale ve spektrum.** Ekranın sağı dial çevresindeki alınan bandı gösterir, frekans aşağı doğru artar (en düşük üstte, dial
+ortada bir çizgi üstünde): en yeni satırı sağdan girip sola kayan bir şelale ve yanında o satırın spektrumu; çubuklar
+şelale tarafından büyür, uçlarında soluk sarı bir kontur vardır. **SPAN** genişliği seçer: 5, 10, 25 veya 50 kHz
+(varsayılan); **LVL** (1–9, varsayılan 5) renk ölçeğini her adımda 3 dB kaydırır, yüksek seviye zayıf sinyalleri gösterir.
+Ölçek, izlediği gürültü tabanının 36 dB üstüne kadar uzanır. İkisi de hemen etkili olur ve kaydedilmez. İş, yakalamanın
+yoklamaları arasında çekirdek 1'de yapılır (`firmware/src/spectrum.c`): 250 ksps IQ dial 0 Hz'e gelecek şekilde kaydırılır,
+yarım bant filtrelerle 2 ila 5 kez yarıya indirilir ve Hann pencereli 256 noktalı FFT'den geçirilir; güç, ekran bir önceki
+satırı çizerken oluşan bloklar üzerinden ortalanır (5 kHz'de saniyede 30, 50 kHz'de 170). Ekrana saniyede yaklaşık 8 satır
+ulaşır. Çekirdek 0 yalnızca çizer: şelaleyi denetleyicinin dikey kaydırması kaydırır, yeni satır tek bir piksel sütunudur.
+Yeniden ayardan sonraki ilk satır yalnızca gürültü tabanını bulur ve gösterilmez.
 
 **Bağlantı** (modül → ESP32-S3): SDI (MOSI) → GPIO 8, SCK → 9, DC/RS → 13, RESET → 14, CS → 21, LED → 3V3, VCC → 3V3 (modülün
 kendi regülatörü varsa 5 V), GND → GND. SDO (MISO) ve dokunmatik pinleri (T_*) boş kalır. Bunlar OLED'in iki pini artı üç
@@ -262,6 +273,7 @@ ESP32-S3-DevKitC-1 uyumlu bir kartta, alıcı olarak PlutoSDR ile yapıldı. Ses
 | FM | ±1, 2, 3, 4 kHz'de Bessel çizgileri ve sönmüş taşıyıcı: modülasyon indeksi 2.4, yani 2.4 kHz sapma |
 | Zamanlama | USB'de ekran sürekli yenilenirken en uzun tur 25 µs'nin 16.3 µs'si (ekran 41 parçada çizilir, her biri en fazla 6.4 µs) |
 | ILI9341 ekranla alma | debug imajı, `tools/rx_debug.py`: alırken çekirdek 0'ın yaklaşık %1 boş payı var (her 16 tick'te 4 µs ek iş sorun olmadı; her tick'te 1 µs ya da her 4 tick'te 2 µs, yakalamanın bankaları kaçırıp yeniden başlamasına yol açtı, ses kesintisi olarak duyuldu). Buna S metrenin ibresi yol açıyordu; ekrana her 8 tick'te bir adım ve 7 µs'den uzun adım olmadan, ekran sürekli yenilenirken 2 dakikada hiç yeniden başlama olmadı |
+| Şelale ve spektrum | debug imajı, `tools/rx_debug.py`, 10489.750'de QO-100 işaretçisi: işaretçi dial'ın üstünde, USB'de duyulduğu yerde; 5 kHz span'da saniyede 29.6 blok ve 8.6 satır, 50 kHz'de 173 blok ve 7.7 satır; her span'da 25 s boyunca yakalama yeniden başlamadı, ses kesintisiz; çekirdek 1'de en uzun adım 9 µs |
 | Ayarlar | flash'a yazıldı ve geri okundu; reset sonrası frekans ve WPM geri geldi |
 | Alıcı | USB, 0 dB kazançla PlutoSDR tonu, `tools/rx_debug.py` ile okundu: 31.25 ksps IQ'da gürültünün 47–52 dB üstünde, seste spektrumun ortancasının 80 dB üstünde 1.1 kHz ton; örnek kaybı yok; ton PlutoSDR'ın ayarının 4.5 kHz üstünde göründü |
 
@@ -291,7 +303,8 @@ firmware/
   src/rx.c          alıcı: NCO, filtreler, demodülatörler, AGC, PWM ses
   src/capture.c ... IQ yakalama ve desimatör (esp32-sdr-trx'ten)
   src/panel.c       ön panel: alanlar, enkoder, butonlar, ekran
-  src/tft.c         ILI9341 / ILI9488 sürücüsü: SPI, her turda birkaç piksel gönderilen yazı kutuları
+  src/tft.c         ILI9341 / ILI9488 sürücüsü: SPI, her turda birkaç piksel gönderilen yazı kutuları, şelalenin kaydırması
+  src/spectrum.c    çekirdek 1'de üretilen şelale ve spektrum satırları
   src/oled.c        SSD1306 / SH1106 sürücüsü, beklemeyen yazılım I2C
   src/font.c        iki ekranın 5x7 fontu
   src/settings.c    flash'taki ayar kaydı (ROM SPI flash rutinleri)

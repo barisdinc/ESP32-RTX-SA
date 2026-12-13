@@ -330,6 +330,8 @@ ALWAYS_INLINE void lane_loop(const unsigned lane, void (*const transmit)(tx_desc
 #ifdef ESPDR_NARROWBAND
             if (lane == 0)
                 stream_pump();
+            else
+                stream_pump_core1();
 #endif
         } while (((write_index - ring.start[b]) & RING_MASK) < LINK_THRESHOLD_PAIRS);
         if (ring.stopped)

@@ -70,7 +70,7 @@ SDK_CFLAGS := $(COMMON_FLAGS) -Os -std=gnu17 -freorder-blocks -fstrict-volatile-
 	-Wno-unused-parameter $(SDK_INCLUDES)
 ASFLAGS := -g -mlongcalls -mtext-section-literals -I$(PROTOCOL) -Isrc
 
-APP_SOURCES := main.c panel.c $(if $(filter oled,$(SCREEN)),oled.c,tft.c) font.c settings.c platform.c radio.c capture.c dsp.c rx.c libc.c app_desc.c
+APP_SOURCES := main.c panel.c $(if $(filter oled,$(SCREEN)),oled.c,tft.c) font.c settings.c platform.c radio.c capture.c dsp.c rx.c spectrum.c libc.c app_desc.c
 SDK_SOURCES := \
 	$(IDF)/esp_hw_support/port/esp32s3/rtc_clk.c \
 	$(IDF)/esp_hw_support/port/esp32s3/rtc_init.c \
@@ -85,10 +85,12 @@ OBJECTS := \
 	$(BUILD)/startup.o $(BUILD)/vectors.o $(BUILD)/dsp_core1.o
 
 # The ROM loader refuses segments in the first 32 KB of instruction RAM (it keeps them for the flash cache): the exception vectors
-# move into core 1's bank, and two small flash-mapped segments carry the application descriptor that the bootloader checks.
+# move into core 1's bank (which ends there; after them come its spectrum's buffers, memory.ld: spec), and two small flash-mapped
+# segments carry the application descriptor that the bootloader checks.
 MEMORY_LD := $(BUILD)/memory.ld
 $(BUILD)/memory.ld: memory.ld Makefile | $(BUILD)
-	sed -E -e 's/^(    vectors \(RX\)  : ORIGIN = )0x40374000, LENGTH = 0x4000/\10x4037C000, LENGTH = 0x1000/' \
+	sed -E -e 's/^(    vectors \(RX\)  : ORIGIN = )0x40374000, LENGTH = 0x4000/\10x4037B000, LENGTH = 0x800/' \
+		-e 's/^(    core1   \(RX\)  : ORIGIN = 0x40378000, LENGTH = )0x4000/\10x3000/' \
 		-e '/^MEMORY \{/a\    drom    (R)   : ORIGIN = 0x3C000020, LENGTH = 0x1000\n    irom    (RX)  : ORIGIN = 0x42000020, LENGTH = 0x1000' \
 		-e '/^SECTIONS \{/a\    .flash.rodata : { KEEP(*(.rodata.app_desc)) } > drom\n    .flash.text : { KEEP(*(.flash.text)) } > irom' $< > $@
 

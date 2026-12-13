@@ -24,6 +24,7 @@
 #include "soc/gpio_sig_map.h"
 #include "soc/io_mux_reg.h"
 #include "soc/system_reg.h"
+#include "spectrum.h"
 #include "stream.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
@@ -100,6 +101,7 @@ static struct {
  *   status  'RXST', sequence, dial Hz, offset above the LO in Hz, mode, pairs lost, units dropped, slips,
  *           float mean I^2 + Q^2 of the 250 ksps input (full scale 1), samples in that mean, audio samples lost, microseconds
  *           from rx_debug_mark to the start of this run, then the uint16 rx_debug_why[8] (rx.h); every 0.25 s
+ *   spectrum 'RXSP', sequence, then spectrum.h's struct spectrum_stats (counts since the start); after each status packet
  */
 #if RX_DEBUG
 #define DBG_PAIRS 7
@@ -114,6 +116,7 @@ static struct {
     uint32_t seq, lost, audio_lost, status_last, switch_us;
     int32_t offset;
     float power;
+    bool spectrum_due;
 } dbg;
 
 static inline void dbg_put(float i, float q)
@@ -151,6 +154,19 @@ static inline void dbg_send(uint32_t now)
             dbg.status_last = now;
             dbg.power = 0;
             dbg.n = 0;
+            dbg.spectrum_due = true;
+        }
+        return;
+    }
+    if (dbg.spectrum_due) {
+        p[0] = 0x50535852; /* "RXSP" */
+        p[1] = dbg.seq;
+        __builtin_memcpy(&p[2], &spectrum_stats, sizeof spectrum_stats);
+        for (unsigned k = 2 + sizeof spectrum_stats / 4; k < 16; k++)
+            p[k] = 0;
+        if (serial_try_write(p, sizeof p)) {
+            dbg.seq++;
+            dbg.spectrum_due = false;
         }
         return;
     }
@@ -405,6 +421,8 @@ static inline __attribute__((always_inline)) void unit_body(const unsigned core1
     while (q.commit_seq != sequence && !stream_abort) {
         if (!core1)
             stream_pump();
+        else
+            spectrum_step(iq, IQ_SIZE, q.iq_head);
     }
     if (stream_abort)
         return;
@@ -459,16 +477,19 @@ void stream_pump(void)
     }
 }
 
+void CORE1_CODE stream_pump_core1(void) { spectrum_step(iq, IQ_SIZE, q.iq_head); }
+
 void stream_finish(void) { pwm_write(PWM_MID); }
 
 /* ---- rx.h ------------------------------------------------------------------------------------------------------------ */
 
-void rx_init(void)
+COLD(rx_init) void rx_init(void)
 {
     lowpass(taps_a, TAPS_A, 15000, RX_RATE, 1);
     lowpass(taps_b, TAPS_B, 3600, RX_RATE / 8.0f, 1);
     lowpass(taps_i, TAPS_I, 3900, AUDIO_RATE, 2);
     rx.mode = ~0u; /* the first rx_tune() designs the mode filter */
+    spectrum_init();
     pwm_init();
 }
 
@@ -484,6 +505,7 @@ bool rx_tune(int32_t offset_hz, unsigned mode)
 #endif
     rx.step_r = cos_approx(w);
     rx.step_i = sin_approx(w);
+    spectrum_tune(offset_hz);
     if (mode != rx.mode) {
         float b = 2 * FM_PI * bfo * (32.0f / RX_RATE);
         rx.bfo_r = cos_approx(b);

@@ -21,6 +21,7 @@ void stream_unit_core1(uint32_t sequence, const uint32_t *cur, const uint32_t *p
 
 /* Core 0's work between and inside its units: audio output, the front panel and the demodulator. Short and non-blocking. */
 void stream_pump(void);
+void stream_pump_core1(void); /* core 1's spare time in the same loop (ESP32-RTX-SA: the spectrum) */
 
 /* At the end of a run, on core 0. */
 void stream_finish(void);

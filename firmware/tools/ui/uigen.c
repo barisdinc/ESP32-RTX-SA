@@ -6,8 +6,8 @@
  * OUT.bin goes into the flash (Makefile: UI_ADDR): a header ("UI01", a hash of the rest), the background of the whole screen and
  * every picture drawn over it (badges, LED digits, text cells), RGB565 with the high byte first, row by row. OUT.h tells the
  * firmware (panel.c) where each one is and where it goes on the screen. The look is the one of the display demo (display-demo/):
- * an analog S meter lit from behind, a sunk panel with the frequency in navy LED digits, a spectrum and waterfall below (empty:
- * the receiver has no spectrum yet), night colours.
+ * an analog S meter lit from behind, a sunk panel with the frequency in navy LED digits below it, night colours. The right of the
+ * screen is the waterfall and the spectrum, which the firmware draws (tft.c: tft_spectrum()); here only their empty background.
  */
 #include <math.h>
 #include <stdarg.h>
@@ -20,17 +20,17 @@
 
 #define MW 162 /* meter */
 #define MH 106
-#define PX 162 /* right panel */
-#define DEC_Y 106
+#define PX 2   /* the panel, under the meter */
+#define PY 106
+#define PW 158
+#define LOW_Y 106 /* the lower left: the panel, or the equaliser screen */
+#define DEC_Y 220
 #define DEC_H 14
-#define SPEC_Y 120
-#define SPEC_H 44
-#define SCALE_Y 164
-#define WF_Y 174
-#define WF_H 66
+#define WF_X 162 /* the waterfall, then the spectrum (32 columns) to the right edge */
+#define SPEC_X 288
 
-#define PANEL_BG 6, 8, 14   /* inside the right panel */
-#define LOW_BG 8, 9, 13     /* the equaliser screen, over the spectrum */
+#define PANEL_BG 6, 8, 14   /* inside the panel */
+#define LOW_BG 8, 9, 13     /* the equaliser screen, over the panel */
 #define AMBER 170, 112, 30
 #define DARK 18, 12, 0
 #define DIM 115, 128, 142
@@ -214,16 +214,16 @@ static void outline(canvas_t *c, int x, int y, int w, int h, const char *s, cons
 static px_t bg[FB_W * FB_H], work[FB_W * FB_H];
 static canvas_t screen = {work, FB_W, FB_W, FB_H};
 
-/* The right panel: flat inside a frame sunk into the front like the meter's. */
+/* The panel: flat inside a frame sunk into the front like the meter's. */
 static void panel_background(px_t *fb)
 {
     for (int y = 0; y < MH; y++)
-        for (int x = PX; x < FB_W; x++) {
-            float px = x + 0.5f, py = y + 0.5f;
-            float outer = rrect_sd(px, py, PX + 1, 0, FB_W, MH, 8), in = rrect_sd(px, py, PX + 4, 3, FB_W - 3, MH - 3, 5);
+        for (int x = PX; x < PX + PW; x++) {
+            float px = x + 0.5f, py = y + 0.5f, R = PX + PW;
+            float outer = rrect_sd(px, py, PX, 0, R, MH, 8), in = rrect_sd(px, py, PX + 3, 3, R - 3, MH - 3, 5);
             int r = 0, g = 0, b = 0;
             if (in < 0) {
-                float sh = 0.6f * expf(-(py - 3) / 3.0f) + 0.4f * expf(-(px - PX - 4) / 3.0f);
+                float sh = 0.6f * expf(-(py - 3) / 3.0f) + 0.4f * expf(-(px - PX - 3) / 3.0f);
                 if (sh < 0.02f) sh = 0;
                 r = (int)(6 * (1 - sh)), g = (int)(8 * (1 - sh)), b = (int)(14 * (1 - sh));
             } else if (outer < 0) {
@@ -232,13 +232,13 @@ static void panel_background(px_t *fb)
                 if (in < 1.2f && py > MH * 0.6f) v += 36;
                 r = g = (int)v, b = (int)(v * 1.06f);
             }
-            fb[y * FB_W + x] = rgb(r, g, b);
+            fb[(PY + y) * FB_W + x] = rgb(r, g, b);
         }
 }
 
 /* The LED window's frame and glass, without digits. */
 #define LED_X (PX + 6)
-#define LED_Y 39
+#define LED_Y (PY + 39)
 #define LED_W 147
 #define LED_H 34
 #define LED_CELL 21                            /* a digit and the gap after it (where its point goes) */
@@ -262,38 +262,13 @@ static void led_window(canvas_t *c)
 static void lower_background(canvas_t *c)
 {
     /* CW decoder line: idle */
-    gfx_fill(c, 0, DEC_Y, FB_W, DEC_H, rgb(6, 8, 11));
-    gfx_fill(c, 0, DEC_Y, FB_W, 1, rgb(30, 34, 40));
+    gfx_fill(c, 0, DEC_Y, MW, DEC_H, rgb(6, 8, 11));
+    gfx_fill(c, 0, DEC_Y, MW, 1, rgb(30, 34, 40));
     badge(c, 2, DEC_Y + 2, 24, 11, "DEC", &font_tiny, 26, 28, 32, 70, 74, 80);
     gfx_text(c, &font_tiny, 32, DEC_Y + 11, "-", 62, 66, 74, 0);
-    /* spectrum: the graticule and the dial, no trace */
-    for (int y = 0; y < SPEC_H; y++) {
-        float k = y / (float)SPEC_H;
-        gfx_fill(c, 0, SPEC_Y + y, FB_W, 1, rgb((int)(34 + 26 * k), (int)(24 + 14 * k), (int)(16 + 6 * k)));
-    }
-    for (int x = 0; x < FB_W; x += 40)
-        for (int y = SPEC_Y; y < SPEC_Y + SPEC_H; y += 2)
-            gfx_blend(c, x, y, 170, 120, 70, 60);
-    for (int y = SPEC_Y + SPEC_H - 1; y > SPEC_Y; y -= 13)
-        for (int x = 0; x < FB_W; x += 2)
-            gfx_blend(c, x, y, 170, 120, 70, 60);
-    gfx_fill(c, FB_W / 2, SPEC_Y, 1, SPEC_H, rgb(80, 170, 200));
-    gfx_text(c, &font_tiny, 3, SPEC_Y + 10, "-60", 150, 110, 80, 0);
-    gfx_text(c, &font_tiny, 3, SPEC_Y + SPEC_H - 4, "-130", 150, 110, 80, 0);
-    /* the scale, kHz from the dial (150 Hz a pixel) */
-    gfx_fill(c, 0, SCALE_Y, FB_W, WF_Y - SCALE_Y, rgb(22, 25, 32));
-    for (int k = -20; k <= 20; k += 5) {
-        int x = FB_W / 2 + (int)lroundf(k * 1000 / 150.0f), major = k % 10 == 0;
-        gfx_fill(c, x, SCALE_Y, 1, major ? 3 : 2, rgb(90, 98, 112));
-        if (major) {
-            char t[8];
-            snprintf(t, sizeof(t), k ? "%+dk" : "0", k);
-            gfx_text(c, &font_tiny, x, SCALE_Y + 10, t, 112, 120, 134, 1);
-        }
-    }
-    /* waterfall: deep blue */
-    for (int y = 0; y < WF_H; y++)
-        gfx_fill(c, 0, WF_Y + y, FB_W, 1, rgb(10, 22 + y / 8, 60 + y / 3));
+    /* the waterfall before its first line, and the spectrum's background (tft.c: SPEC_BG) */
+    gfx_fill(c, WF_X, 0, SPEC_X - WF_X, FB_H, rgb(2, 4, 18));
+    gfx_fill(c, SPEC_X, 0, FB_W - SPEC_X, FB_H, rgb(8, 8, 8));
 }
 
 static void background(void)
@@ -308,10 +283,10 @@ static void background(void)
     gfx_round_rect(&in, 56 - WIN, 89 - WIN, 50, 3, 1, 80, 74, 68, 120);
     gfx_text(&in, &font_tiny, 81 - WIN, 99 - WIN, "SIGNAL", 150, 136, 112, 1);
     panel_background(bg);
-    badge(&c, PX + 7, 5, 36, 13, "VFO A", &font_tiny, 22, 38, 58, 120, 155, 190);
+    badge(&c, PX + 7, PY + 5, 36, 13, "VFO A", &font_tiny, 22, 38, 58, 120, 155, 190);
     led_window(&c);
-    gfx_text(&c, &font_tiny, PX + 92, 84, "EQ", DIM, 0);
-    gfx_text(&c, &font_tiny, PX + 126, 84, "AGC", 70, 76, 84, 0);
+    gfx_text(&c, &font_tiny, PX + 92, PY + 84, "EQ", DIM, 0);
+    gfx_text(&c, &font_tiny, PX + 126, PY + 84, "AGC", 70, 76, 84, 0);
     lower_background(&c);
 }
 
@@ -378,10 +353,10 @@ static void pictures(void)
     for (int e = 0; e < 2; e++)
         for (int m = 0; m < 6; m++) {
             fresh();
-            if (e) badge(&screen, PX + 47, 5, 32, 13, modes[m], &font_tiny, 255, 200, 90, DARK);
-            else badge(&screen, PX + 47, 5, 32, 13, modes[m], &font_tiny, AMBER, DARK);
+            if (e) badge(&screen, PX + 47, PY + 5, 32, 13, modes[m], &font_tiny, 255, 200, 90, DARK);
+            else badge(&screen, PX + 47, PY + 5, 32, 13, modes[m], &font_tiny, AMBER, DARK);
             snprintf(name, sizeof(name), "MODE%s_%d", e ? "_EDIT" : "", m);
-            sprite(name, PX + 47, 5, 32, 13);
+            sprite(name, PX + 47, PY + 5, 32, 13);
         }
     /* S readout: S0 .. S9, S9+10 .. S9+60 */
     for (int i = 0; i < 16; i++) {
@@ -389,50 +364,47 @@ static void pictures(void)
         if (i < 10) snprintf(t, sizeof(t), "S%d", i);
         else snprintf(t, sizeof(t), "S9+%d", (i - 9) * 10);
         fresh();
-        gfx_text(&screen, &font_small, FB_W - 34, 16, t, TXT, 2);
+        gfx_text(&screen, &font_small, PX + PW - 34, PY + 16, t, TXT, 2);
         snprintf(name, sizeof(name), "S_%d", i);
-        sprite(name, PX + 81, 4, 44, 15);
+        sprite(name, PX + 81, PY + 4, 44, 15);
     }
     /* RX, TX */
     fresh();
-    badge(&screen, FB_W - 30, 5, 24, 13, "RX", &font_tiny, 22, 110, 42, 0, 14, 0);
-    sprite("RX", FB_W - 30, 5, 24, 13);
+    badge(&screen, PX + PW - 30, PY + 5, 24, 13, "RX", &font_tiny, 22, 110, 42, 0, 14, 0);
+    sprite("RX", PX + PW - 30, PY + 5, 24, 13);
     fresh();
-    badge(&screen, FB_W - 30, 5, 24, 13, "TX", &font_tiny, 190, 30, 24, 255, 225, 210);
-    sprite("TX", FB_W - 30, 5, 24, 13);
+    badge(&screen, PX + PW - 30, PY + 5, 24, 13, "TX", &font_tiny, 190, 30, 24, 255, 225, 210);
+    sprite("TX", PX + PW - 30, PY + 5, 24, 13);
     /* QO-100: off, on, each normal and edited */
     for (int e = 0; e < 2; e++)
         for (int on = 0; on < 2; on++) {
             fresh();
             const char *t = on ? "QO-100" : "QO OFF";
-            if (e) badge(&screen, PX + 8, 75, 40, 11, t, &font_tiny, 255, 200, 90, DARK);
-            else if (on) outline(&screen, PX + 8, 75, 40, 11, t, &font_tiny, AMBER, 230, 170, 80);
-            else outline(&screen, PX + 8, 75, 40, 11, t, &font_tiny, 66, 72, 82, 96, 104, 116);
+            if (e) badge(&screen, PX + 8, PY + 75, 40, 11, t, &font_tiny, 255, 200, 90, DARK);
+            else if (on) outline(&screen, PX + 8, PY + 75, 40, 11, t, &font_tiny, AMBER, 230, 170, 80);
+            else outline(&screen, PX + 8, PY + 75, 40, 11, t, &font_tiny, 66, 72, 82, 96, 104, 116);
             snprintf(name, sizeof(name), "QO%s_%d", e ? "_EDIT" : "", on);
-            sprite(name, PX + 8, 75, 40, 11);
+            sprite(name, PX + 8, PY + 75, 40, 11);
         }
     /* RIT, XIT: off and on */
     for (int x = 0; x < 2; x++)
         for (int on = 0; on < 2; on++) {
             fresh();
             int bx = x ? PX + 82 : PX + 8;
-            if (on) badge(&screen, bx, 89, 22, 13, x ? "XIT" : "RIT", &font_tiny, AMBER, DARK);
-            else badge(&screen, bx, 89, 22, 13, x ? "XIT" : "RIT", &font_tiny, 38, 42, 50, 100, 108, 116);
+            if (on) badge(&screen, bx, PY + 89, 22, 13, x ? "XIT" : "RIT", &font_tiny, AMBER, DARK);
+            else badge(&screen, bx, PY + 89, 22, 13, x ? "XIT" : "RIT", &font_tiny, 38, 42, 50, 100, 108, 116);
             snprintf(name, sizeof(name), "%s_%d", x ? "XIT" : "RIT", on);
-            sprite(name, bx, 89, 22, 13);
+            sprite(name, bx, PY + 89, 22, 13);
         }
-    /* the equaliser screen: its title and band names, on LOW_BG */
+    /* the equaliser screen, over the panel: its title and band names on LOW_BG (the firmware draws the bars and levels) */
     static const char *const bands[] = {"LOW", "MID", "HIGH"};
-    memcpy(work, bg, sizeof(work));
-    gfx_fill(&screen, 0, DEC_Y, FB_W, FB_H - DEC_Y, rgb(LOW_BG));
-    gfx_text(&screen, &font_mid, 10, 126, "TX EQUALISER", 230, 170, 80, 0);
-    gfx_text(&screen, &font_tiny, 116, 126, "3 dB a step", 96, 104, 116, 0);
-    sprite("EQ_TITLE", 8, 112, 180, 18);
-    for (int b = 0; b < 3; b++) {
-        gfx_text(&screen, &font_mid, 12, 154 + 30 * b, bands[b], TXT, 0);
-        snprintf(name, sizeof(name), "EQ_%s", bands[b]);
-        sprite(name, 10, 140 + 30 * b, 50, 18);
-    }
+    fresh();
+    gfx_fill(&screen, 0, LOW_Y, MW, FB_H - LOW_Y, rgb(LOW_BG));
+    gfx_text(&screen, &font_mid, 6, LOW_Y + 18, "TX EQUALISER", 230, 170, 80, 0);
+    gfx_text(&screen, &font_tiny, 6, LOW_Y + 32, "3 dB a step", 96, 104, 116, 0);
+    for (int b = 0; b < 3; b++)
+        gfx_text(&screen, &font_mid, 4, 160 + 30 * b, bands[b], TXT, 0);
+    sprite("EQ_BG", 0, LOW_Y, MW, FB_H - LOW_Y);
 }
 
 /* ---- text cells --------------------------------------------------------------------------------------------------- */
@@ -524,8 +496,8 @@ static void text_fonts(void)
     up_cells("MHZ", &font_small, " 0123456789", MHZ_H, 10, GLASS, 70, 110, 235);
     up_cells("MHZ_CUR", &font_small, " 0123456789", MHZ_H, 10, GLASS, 235, 150, 40);
     /* the fields of the row under the LED window */
-    cells("INFO", &font_tiny, " 0123456789WPMXONFVL", 11, 9, PANEL_BG, DIM);
-    cells("INFO_EDIT", &font_tiny, " 0123456789WPMXONFVL", 11, 9, 255, 200, 90, DARK);
+    cells("INFO", &font_tiny, " 0123456789WPMXONFVLSAk", 11, 9, PANEL_BG, DIM);
+    cells("INFO_EDIT", &font_tiny, " 0123456789WPMXONFVLSAk", 11, 9, 255, 200, 90, DARK);
     /* the offsets (kHz) */
     cells("OFF_ON", &font_small, " 0123456789+-.", 14, 11, PANEL_BG, 205, 180, 100);
     cells("OFF_OFF", &font_small, " 0123456789+-.", 14, 11, PANEL_BG, 92, 100, 108);
@@ -563,7 +535,8 @@ int main(int argc, char **argv)
     out("\n#define UI_HASH 0x%08Xu /* after \"UI01\" at the start of ui.bin */\n#define UI_BYTES %zu\n", hash, blob_n);
     out("#define UI_LED_X %d\n#define UI_LED_Y %d\n#define UI_LED_CELLS %d\n#define UI_LED_CELL %d\n", LED_CX, LED_CY, LED_CELLS, LED_CELL);
     out("#define UI_MHZ_X %d\n#define UI_MHZ_Y %d\n#define UI_MHZ_LEN %d\n", MHZ_X, LED_Y + 1, LED_H - 2);
-    out("#define UI_LOW_BG 0x%04Xu\n\n", (unsigned)(((rgb(LOW_BG) & 0xFF) << 8) | rgb(LOW_BG) >> 8));
+    out("#define UI_LOW_BG 0x%04Xu\n", (unsigned)(((rgb(LOW_BG) & 0xFF) << 8) | rgb(LOW_BG) >> 8));
+    out("#define UI_PX %d\n#define UI_PY %d\n#define UI_LOW_Y %d\n#define UI_WF_X %d\n#define UI_SPEC_X %d\n\n", PX, PY, LOW_Y, WF_X, SPEC_X);
     fputs(table, hdr);
     fclose(hdr);
     FILE *f = fopen(argv[1], "wb");

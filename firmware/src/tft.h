@@ -73,6 +73,17 @@ void tft_cells(unsigned id, unsigned x, unsigned y, unsigned w, unsigned font, u
 /* The meter's needle at pos (0 .. 4096: the scale), drawn over the background. */
 void tft_needle(unsigned id, unsigned pos);
 void tft_hide(unsigned id);
+/*
+ * The waterfall and the spectrum, at the right edge: columns x .. x + w - 1 scroll from right to left (the panel's vertical
+ * scrolling, which runs across the landscape screen), TFT_SPEC_W columns right of them show the spectrum, its bars growing from
+ * the waterfall's side. tft_scroll_area() once, blocking, before the receiver starts; then tft_spectrum() with each line of TFT_H
+ * levels (0 .. 255, the first at the top): the spectrum, the line as the waterfall's newest column, the scroll. The line must
+ * stay as it is until tft_idle(id).
+ */
+#define TFT_SPEC_W 32
+void tft_scroll_area(unsigned x, unsigned w);
+void tft_spectrum(unsigned id, const uint8_t *line);
+bool tft_idle(unsigned id); /* slot id is drawn: not waiting, not being sent */
 /* Waits until no flash read is out: before the ROM's flash routines (settings_save). */
 void tft_flash_release(void);
 #else

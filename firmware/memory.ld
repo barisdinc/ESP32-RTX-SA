@@ -9,13 +9,15 @@
  * Capture bank 3 overlaps the ROM's working memory; see libc.c and capture.c.
  * ESP32-RTX-SA: no transmit kernels (the receiver decimates on the chip), core 1's bank ends where the exception vectors
  * start (Makefile) and the SDK's start-up code follows them, the data region is larger for the decimator's taps, and core 1
- * (capture and decimation only) has a smaller stack.
+ * (capture and decimation only) has a smaller stack. Core 1's bank also holds its spectrum's buffers (spectrum.c, not zeroed
+ * at start-up), between the vectors and the start-up code.
  */
 ENTRY(core0_start)
 
 MEMORY {
     vectors (RX)  : ORIGIN = 0x40374000, LENGTH = 0x4000
     core1   (RX)  : ORIGIN = 0x40378000, LENGTH = 0x4000
+    spec    (RW)  : ORIGIN = 0x3FC8B800, LENGTH = 0x1800 /* 0x4037B800 .. 0x4037CFFF as data (Makefile): spectrum.c */
     cold    (RX)  : ORIGIN = 0x4037D000, LENGTH = 0x3000
     core0   (RX)  : ORIGIN = 0x40380000, LENGTH = 0x10000
     data    (RW)  : ORIGIN = 0x3FCA0000, LENGTH = 0x3000
@@ -54,6 +56,8 @@ SECTIONS {
         . += 0x1000;
         core1_stack_top = .;
     } > work
+
+    .spec (NOLOAD) : ALIGN(16) { *(.spec_bss) } > spec
 
     .capture (NOLOAD) : { . += 0x40000; } > capture
 

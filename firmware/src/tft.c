@@ -396,7 +396,7 @@ bool tft_poll(void)
 #define RUN 16u /* pixels a transfer: 32 bytes of RGB565 */
 #define BG_STRIDE TFT_W
 
-enum kind { K_NONE, K_IMG, K_FILL, K_CELLS, K_NEEDLE };
+enum kind { K_NONE, K_IMG, K_FILL, K_CELLS, K_NEEDLE, K_SPEC };
 #define COVER 0x80u /* in kind: what is drawn later over its box is drawn again after it */
 
 struct slot {
@@ -404,7 +404,8 @@ struct slot {
     uint8_t kind, len, font, alt; /* cells: the font, and the one for character inv (TFT_ALL: every character) */
     uint8_t inv, align;
     uint16_t stride;              /* IMG: of the picture, in pixels */
-    uint32_t a;                   /* IMG: offset in ui.bin; FILL: colour (RGB565); NEEDLE: position, 1/4096 of the scale */
+    uint32_t a;                   /* IMG: offset in ui.bin; FILL: colour (RGB565); NEEDLE: position, 1/4096 of the scale;
+                                   * SPEC: the scroll (VSCRSADD) */
     char text[TFT_CELLS];
 };
 
@@ -417,6 +418,7 @@ static const struct tft_font *fonts;
 static struct {
     bool busy, scan; /* scan: the needle's next row is still being looked for (needle_row()) */
     uint8_t prep;    /* steps of preparation left, one a call (prepare()): cells: characters to look up; needle: segments */
+    uint8_t sub;     /* SPEC: 0 the spectrum, 1 the waterfall's column */
     uint8_t phase, id, n; /* n: pixels of the run being read from the flash, 0: none */
     struct slot s;
     uint16_t x, y, w, h, px, py;
@@ -671,6 +673,114 @@ void tft_hide(unsigned id)
     dirty &= ~(1u << id);
 }
 
+/* ---- the waterfall and the spectrum --------------------------------------------------------------------------------- */
+
+/*
+ * The panel scrolls lines of its frame memory: across this landscape screen, columns. With MADCTL 0xE8 (MY set) column x is line
+ * 319 - x (SCROLL_FLIP 1); 0 if it is line x. The scrolled area: lines TFA .. TFA + VSA - 1; line TFA of the screen shows the
+ * memory's line VSP (TFA + k), the next ones follow it, wrapping within the area.
+ */
+#ifndef SCROLL_FLIP
+#define SCROLL_FLIP 1
+#endif
+#define SPEC_BG 0x0841u   /* the spectrum's background, RGB565 */
+#define SPEC_GRID 0x2945u /* a tenth of the span */
+#define SPEC_DIAL 0x3D1Bu /* the dial */
+#define SPEC_FILL 0x122Bu /* under the trace: dark teal */
+#define SPEC_TRACE 0xE6AFu /* the trace: pale yellow, a little dim */
+
+static struct {
+    uint16_t tfa, vsa, k, x;   /* the area; the scroll; the spectrum's first column */
+    const uint8_t *line;
+    uint16_t pal[64];          /* waterfall colours, RGB565 with its bytes swapped (as sent) */
+} wf;
+
+COLD(tft_scroll_area) void tft_scroll_area(unsigned x, unsigned w)
+{
+    unsigned bfa;
+#if SCROLL_FLIP
+    wf.tfa = (uint16_t)(TFT_W - x - w);
+    bfa = x;
+#else
+    wf.tfa = (uint16_t)x;
+    bfa = TFT_W - x - w;
+#endif
+    wf.vsa = (uint16_t)w;
+    wf.k = 0;
+    wf.x = (uint16_t)(x + w);
+    const uint8_t def[6] = {wf.tfa >> 8, wf.tfa & 255, wf.vsa >> 8, wf.vsa & 255, bfa >> 8, bfa & 255};
+    const uint8_t sa[2] = {wf.tfa >> 8, wf.tfa & 255};
+    command(0x33, def, 6);
+    command(0x37, sa, 2);
+    /* dark blue, blue, cyan, yellow, red, white: a piecewise straight line through these, 64 steps */
+    static const uint8_t keys[6][3] = {{2, 4, 18}, {10, 30, 120}, {20, 170, 200}, {240, 220, 40}, {240, 50, 20}, {255, 240, 230}};
+    for (unsigned i = 0; i < 64; i++) {
+        unsigned seg = i * 5 / 64, f = i * 5 % 64; /* between key seg and seg + 1, f / 64 of the way */
+        unsigned c[3];
+        for (unsigned j = 0; j < 3; j++)
+            c[j] = (keys[seg][j] * (64 - f) + keys[seg + 1][j] * f) / 64;
+        unsigned v = (c[0] & 0xF8u) << 8 | (c[1] & 0xFCu) << 3 | c[2] >> 3;
+        wf.pal[i] = (uint16_t)(v >> 8 | (v & 255) << 8);
+    }
+}
+
+#define SWAP(v) ((uint16_t)((v) >> 8 | ((v) & 255) << 8))
+
+/* The next pixels of a SPEC slot, 32 a call: a row of the spectrum (sub 0: its bar from the left edge over the background, a
+ * tenth of the span dotted, the dial a line; the bar's end a trace that joins the rows next to it), then the waterfall's column
+ * (sub 1). Kept cheap: it runs on core 0 while receiving. */
+static void spec_run(void)
+{
+    uint32_t w[16];
+    uint16_t *h = (uint16_t *)w;
+    const uint8_t *line = wf.line;
+    unsigned total = (unsigned)job.w * job.h, i = job.px, n = total - i < 32 ? total - i : 32;
+    _Static_assert(TFT_SPEC_W == 32, "a call: a row of the spectrum, or up to 32 pixels of the column");
+    if (job.sub) {
+        for (unsigned k = 0; k < n; k++)
+            h[k] = wf.pal[line[i + k] >> 2];
+    } else {
+        unsigned r = i / TFT_SPEC_W, len = line[r] / (256 / TFT_SPEC_W) + 1u, lo = len;
+        unsigned up = r ? line[r - 1] / (256 / TFT_SPEC_W) + 1u : len, down = r + 1 < TFT_H ? line[r + 1] / (256 / TFT_SPEC_W) + 1u : len;
+        lo = up < lo ? up : lo;
+        lo = down < lo ? down : lo;
+        lo = lo > 2 ? lo - 2 : 0; /* the trace: from the lowest neighbour (or 2 pixels) to the end */
+        uint16_t bg = r == TFT_H / 2 ? SWAP(SPEC_DIAL) : SWAP(SPEC_BG), dot = r % (TFT_H / 10) == 0 ? SWAP(SPEC_GRID) : bg;
+        for (unsigned c = 0; c < TFT_SPEC_W; c++)
+            h[c] = c >= len ? (c & 1 ? dot : bg) : c >= lo ? SWAP(SPEC_TRACE) : SWAP(SPEC_FILL);
+    }
+    spi_start(true, w, 2 * n);
+    job.px = (uint16_t)(job.px + n);
+    if (job.px < total)
+        return;
+    job.px = 0;
+    if (job.sub) {
+        job.phase = 10; /* the scroll next */
+        return;
+    }
+    /* the column: the memory line the newest one is shown from */
+    unsigned mem = SCROLL_FLIP ? job.s.a - wf.tfa : (job.s.a - wf.tfa + wf.vsa - 1) % wf.vsa;
+    job.sub = 1;
+    job.x = (uint16_t)(SCROLL_FLIP ? TFT_W - 1 - wf.tfa - mem : wf.tfa + mem);
+    job.w = 1;
+    job.phase = 0;
+}
+
+void tft_spectrum(unsigned id, const uint8_t *line)
+{
+    if (!wf.vsa || id >= TFT_SLOTS)
+        return;
+    /* the content moves left: towards higher memory lines (FLIP) or lower ones */
+    wf.k = (uint16_t)(SCROLL_FLIP ? (wf.k + wf.vsa - 1) % wf.vsa : (wf.k + 1) % wf.vsa);
+    wf.line = line;
+    struct slot n;
+    box(&n, K_SPEC, wf.x, 0, TFT_SPEC_W, TFT_H);
+    n.a = wf.tfa + wf.k;
+    set(id, &n);
+}
+
+bool tft_idle(unsigned id) { return !(dirty >> id & 1) && !(job.busy && job.id == id); }
+
 /* A cell font's character c: its width, and its offset in ui.bin; width 0 if the font has no such character. */
 static unsigned glyph(const struct tft_font *f, char c, uint32_t *at)
 {
@@ -709,6 +819,7 @@ static bool next_job(void)
     unsigned kind = job.s.kind & ~COVER;
     job.prep = 0;
     job.tw = 0;
+    job.sub = 0;
     if (kind == K_CELLS) {
         job.prep = job.s.len;
     } else if (kind == K_NEEDLE) {
@@ -892,6 +1003,21 @@ bool tft_poll(void)
         job.phase++;
         return true;
     }
+    case 10: /* SPEC: the scroll */
+        w[0] = 0x37;
+        spi_start(false, w, 1);
+        job.phase++;
+        return true;
+    case 11:
+        b[0] = (uint8_t)(job.s.a >> 8);
+        b[1] = (uint8_t)job.s.a;
+        spi_start(true, w, 2);
+        done();
+        return true;
+    }
+    if ((job.s.kind & ~COVER) == K_SPEC) {
+        spec_run();
+        return true;
     }
     if (job.n) { /* a run is being read */
         if (!fl_ready())

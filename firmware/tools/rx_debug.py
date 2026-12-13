@@ -32,7 +32,7 @@ while time.time() < end:
     buf += os.read(fd, 65536)
 os.close(fd)
 
-iq, au, status, seqs, i = [], [], [], [], 0
+iq, au, status, spec, seqs, i = [], [], [], [], [], 0
 while i + 64 <= len(buf):
     tag = buf[i:i + 4]
     if tag == b"RXIQ":
@@ -47,6 +47,10 @@ while i + 64 <= len(buf):
         seqs.append(struct.unpack_from("<I", buf, i + 4)[0])
         status.append(struct.unpack_from("<IIiIIIIfIII7H", buf, i + 4))
         i += 64
+    elif tag == b"RXSP":
+        seqs.append(struct.unpack_from("<I", buf, i + 4)[0])
+        spec.append(struct.unpack_from("<5I", buf, i + 8))
+        i += 64
     else:
         i += 1
 print(f"{len(buf)} bytes, {len(iq)} IQ packets, {len(au)} audio packets, {len(status)} status")
@@ -60,6 +64,11 @@ for s in status[-4:]:
           f"lost {lost}, audio lost {alost}, dropped {dropped}, slips {slips}, TX end to RX start {switch_us / 1000:.1f} ms")
     print(f"  runs {why[6]}; stopped (ticks): PTT {why[0]}, paddle {why[1]}, save {why[2]}, retune {why[3]}; PLL not locked "
           f"{why[4]}; last run that ended by itself: code {why[5]}")
+if len(spec) > 1:  # one after each status packet, every 0.25 s
+    (l0, b0, r0, s0, *_), (l1, b1, r1, s1, mx) = spec[0], spec[-1]
+    t = (len(spec) - 1) * 0.25
+    print(f"spectrum: {(l1 - l0) / t:.1f} lines/s, {(b1 - b0) / t:.1f} blocks/s, {r1 - r0} resyncs, {(s1 - s0) / t:.0f} core 1 "
+          f"steps/s, longest step {mx / 240:.1f} us")
 if au:
     x = (np.concatenate(au).astype(np.float64) - PWM_MID) / PWM_SPAN
     m = 8192
