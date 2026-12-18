@@ -23,8 +23,10 @@
 #define ENC_TRANSITIONS 4                   /* quadrature transitions per detent: 4 (most EC11), 2 (half-step types) */
 #define ENC_DIR 1                           /* -1 if the encoder turns the wrong way */
 
-enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_X, F_EQ, F_RXOFF, F_TXOFF, F_VOL, F_SPAN, F_LEVEL, F_N, /* the main screen */
-             F_EQ_BACK = F_N, F_LOW, F_MID, F_HIGH, F_ALL };       /* the equaliser screen */
+enum field { F_MODE, F_FREQ, F_QO, F_WPM, F_X, F_EQ, F_RXOFF, F_TXOFF, F_VOL, F_SPAN, F_LEVEL, F_LO, F_N, /* the main screen */
+             F_EQ_BACK = F_N, F_LOW, F_MID, F_HIGH,                      /* the equaliser screen */
+             F_LO_BACK, F_LO_FREQ, F_LO_POWER, F_LO_REF, F_ALL };        /* the LO setup (ILI9341 only) */
+enum screen { SCR_MAIN, SCR_EQ, SCR_LO };
 enum event { E_NONE, E_NEXT, E_PREV, E_OK, E_CANCEL };
 enum button_index { B_K1, B_K2, B_K3, B_SW, B_N };
 
@@ -37,6 +39,8 @@ static const uint8_t digit_char[] = {2, 3, 0, 1, 2, 4, 5}; /* ... their characte
 static const uint32_t off_hz[] = {100000, 10000, 1000, 100, 10}; /* the offset cursor positions ... */
 static const uint8_t off_char[] = {3, 4, 5, 7, 8};               /* ... and their characters in "RX+123.45" (kHz) */
 #define OFF_DIGITS (sizeof(off_hz) / sizeof(off_hz[0]))
+static const uint32_t lo_step[] = {1000000, 100000, 10000, 1000, 100, 10, 1}; /* the LO cursor positions (kHz) ... */
+#define LO_DIGITS (sizeof(lo_step) / sizeof(lo_step[0]))                       /* ... characters 0-3, 5-7 of "1660.500" */
 
 struct button {
     uint8_t gpio;
@@ -44,11 +48,12 @@ struct button {
     uint32_t count, held;
 };
 
-#define PARTS (PANEL_TFT == 1 ? 20u : PANEL_TFT ? 22u : 42u) /* the main screen is drawn in this many parts, one a tick (P_COUNT below) */
+#define PARTS (PANEL_TFT == 1 ? 21u : PANEL_TFT ? 22u : 42u) /* the main screen is drawn in this many parts, one a tick (P_COUNT below) */
 
 static struct {
-    bool edit, dirty, eq_screen;
-    uint8_t sel, cur, ocur; /* field, frequency cursor, offset cursor */
+    bool edit, dirty, lo_lock; /* lo_lock: the ADF4351's lock detect */
+    uint8_t screen;              /* enum screen */
+    uint8_t sel, cur, ocur, lcur; /* field, frequency cursor, offset cursor, LO cursor */
     struct settings ed; /* the values being edited */
     uint32_t old_hz;    /* the frequency before the edit, for a cancel */
     uint8_t old_vol;    /* the volume, likewise */
@@ -59,7 +64,7 @@ static struct {
     unsigned part, wait; /* drawing: the next part (PARTS: none), ticks to the next redraw */
     enum panel_state state;
     struct button b[B_N];
-} ui = {.sel = F_FREQ, .cur = 5, .ocur = 2, .part = PARTS, .span = SPEC_SPANS - 1, .level = SPEC_LEVEL_DEFAULT};
+} ui = {.sel = F_FREQ, .cur = 5, .ocur = 2, .lcur = 3, .part = PARTS, .span = SPEC_SPANS - 1, .level = SPEC_LEVEL_DEFAULT};
 
 
 /* ---- input --------------------------------------------------------------------------------------------------------- */
@@ -123,7 +128,7 @@ static bool offset_field(unsigned f) { return f == F_RXOFF || f == F_TXOFF; }
 /* The next field of the screen in direction d (+-1). */
 static void select_next(int d)
 {
-    int lo = ui.eq_screen ? F_EQ_BACK : 0, n = ui.eq_screen ? F_ALL - F_EQ_BACK : F_N;
+    int lo = ui.screen == SCR_EQ ? F_EQ_BACK : ui.screen == SCR_LO ? F_LO_BACK : 0, n = ui.screen ? F_LO_BACK - F_EQ_BACK : F_N;
     ui.sel = (uint8_t)(lo + ((int)ui.sel - lo + d + n) % n);
 #if PANEL_TFT == 1
     if (ui.sel == F_WPM && settings.mode != MODE_CWP) /* the speed is shown with the paddle only */
@@ -134,11 +139,11 @@ static void select_next(int d)
 #endif
 }
 
-/* To the equaliser screen (its LOW band selected) or back to the main screen (EQ selected). */
-static void eq_screen(bool on)
+/* To the equaliser screen (its LOW band selected), the LO setup (FREQ) or back to the main screen (EQ or LO selected). */
+static void to_screen(enum screen s)
 {
-    ui.eq_screen = on;
-    ui.sel = on ? F_LOW : F_EQ;
+    ui.sel = s == SCR_EQ ? F_LOW : s == SCR_LO ? F_LO_FREQ : ui.screen == SCR_EQ ? F_EQ : F_LO;
+    ui.screen = (uint8_t)s;
 }
 
 static unsigned edit_value(int d)
@@ -186,6 +191,15 @@ static unsigned edit_value(int d)
         *o = clamp(*o + d * (int)off_hz[ui.ocur], -OFFSET_MAX_HZ, OFFSET_MAX_HZ);
         return 0;
     }
+    case F_LO_FREQ:
+        e->lo_khz = (uint32_t)clamp((int)e->lo_khz + d * (int)lo_step[ui.lcur], LO_MIN_KHZ, LO_MAX_KHZ);
+        return 0;
+    case F_LO_POWER:
+        e->lo_power = (uint8_t)clamp(e->lo_power + d, 0, LO_POWERS - 1);
+        return 0;
+    case F_LO_REF:
+        e->lo_ref = (uint8_t)clamp(e->lo_ref + d, 0, LO_REFS - 1);
+        return 0;
     }
     return 0;
 }
@@ -209,8 +223,8 @@ static unsigned dispatch(enum event e)
     switch (e) {
     case E_OK:
         if (!ui.edit) {
-            if (ui.sel == F_EQ || ui.sel == F_EQ_BACK) {
-                eq_screen(ui.sel == F_EQ);
+            if (ui.sel == F_EQ || ui.sel == F_LO || ui.sel == F_EQ_BACK || ui.sel == F_LO_BACK) {
+                to_screen(ui.sel == F_EQ ? SCR_EQ : ui.sel == F_LO ? SCR_LO : SCR_MAIN);
                 return 0;
             }
             ui.ed = settings;
@@ -231,6 +245,8 @@ static unsigned dispatch(enum event e)
             ui.cur++;
         else if (offset_field(ui.sel) && ui.ocur + 1u < OFF_DIGITS)
             ui.ocur++;
+        else if (ui.sel == F_LO_FREQ && ui.lcur + 1u < LO_DIGITS)
+            ui.lcur++;
         return 0;
     case E_PREV:
         if (!ui.edit)
@@ -239,12 +255,14 @@ static unsigned dispatch(enum event e)
             ui.cur = ui.cur ? ui.cur - 1 : 0;
         else if (offset_field(ui.sel))
             ui.ocur = ui.ocur ? ui.ocur - 1 : 0;
+        else if (ui.sel == F_LO_FREQ)
+            ui.lcur = ui.lcur ? ui.lcur - 1 : 0;
         else
             return cancel();
         return 0;
     case E_CANCEL:
-        if (!ui.edit && ui.eq_screen)
-            eq_screen(false);
+        if (!ui.edit && ui.screen)
+            to_screen(SCR_MAIN);
         return ui.edit ? cancel() : 0;
     case E_NONE:
         break;
@@ -428,7 +446,7 @@ static void draw(unsigned part)
 {
     const struct settings *v = ui.edit ? &ui.ed : &settings;
     char s[16], *m = freq_mhz, *r = freq_rest;
-    if (ui.eq_screen) {
+    if (ui.screen) {
         draw_eq(part, v);
         return;
     }
@@ -614,8 +632,8 @@ static void draw(unsigned part)
     const struct settings *v = ui.edit ? &ui.ed : &settings;
     char s[16];
     if (part == P_TEXT) {
-        if (shown != ui.eq_screen) {
-            shown = ui.eq_screen;
+        if (shown != ui.screen) {
+            shown = ui.screen;
             tft_clear(C_BG);
         }
         freq_text(v, freq_mhz, freq_rest);
@@ -625,7 +643,7 @@ static void draw(unsigned part)
         put_text(e, freq_rest);
         return;
     }
-    if (ui.eq_screen) {
+    if (ui.screen) {
         draw_eq(part, v);
         return;
     }
@@ -670,14 +688,14 @@ static void draw(unsigned part)
  *   | VFO A MODE  S9 RX |   top lowest,    | e |   frequency at the top and the dial in the middle (its line)
  *   | WPM SPAN LVL VOL  |   the dial in    | c |   CW speed (CW-P only); the waterfall's span and colour level; volume
  *   | [M| 7 7 7. 0 0 ]  |   the middle)    |   |   the MHz turned (read upwards), kHz and 10 Hz
- *   | [QO-100] X ON EQ  |                  |   |   QO-100 mode, crystal drift correction, the equaliser
+ *   | [QO-100] X ON EQ LO|                  |   |   QO-100 mode, crystal drift correction, the equaliser, the LO (lit: locked)
  *   | RIT -012.34 XIT.. |                  |   |   receive and transmit offsets (kHz), lit when not zero
  *   +-------------------+------------------+---+
  *
- * The equaliser screen is drawn over the panel. A selected field has an amber line under it; an edited one turns amber (the
- * frequency and the offsets: the digit under the cursor). The needle follows the receiver's AGC level (panel_meter()) with a
- * little mass, as a real meter's. The waterfall and the spectrum come from spectrum.c, a line whenever the screen has sent the
- * one before (spectrum()).
+ * The equaliser screen and the LO setup (the ADF4351: frequency, output power, reference) are drawn over the panel. A selected
+ * field has an amber line under it; an edited one turns amber (the frequency, the offsets and the LO frequency: the digit under
+ * the cursor). The needle follows the receiver's AGC level (panel_meter()) with a little mass, as a real meter's. The waterfall
+ * and the spectrum come from spectrum.c, a line whenever the screen has sent the one before (spectrum()).
  */
 #include "ui_assets.h"
 
@@ -691,10 +709,10 @@ static void draw(unsigned part)
 #define EQ_STEP 9u
 
 enum { S_BG, S_LOWER, S_MODE, S_SM, S_STATE, S_MHZ, S_QO, S_LED, S_WPM, S_X, S_RIT, S_RXOFF, S_XIT, S_TXOFF, S_VOL, S_SPAN,
-       S_LEVEL, S_NEEDLE, S_EQBAR, S_EQREST = S_EQBAR + 3, S_EQV = S_EQREST + 3, S_UNMARK = S_EQV + 3, S_MARK, S_SPEC, S_COUNT };
+       S_LEVEL, S_LO, S_NEEDLE, S_EQBAR, S_EQREST = S_EQBAR + 3, S_EQV = S_EQREST + 3, S_UNMARK = S_EQV + 3, S_MARK, S_SPEC, S_COUNT };
 _Static_assert(S_COUNT <= TFT_SLOTS, "slots");
 
-enum { P_TEXT, P_LOWER, P_MODE, P_STATE, P_MHZ, P_QO, P_LED, P_WPM, P_X, P_RIT, P_RXOFF, P_XIT, P_TXOFF, P_VOL, P_SPAN, P_LEVEL, P_EQB,
+enum { P_TEXT, P_LOWER, P_MODE, P_STATE, P_MHZ, P_QO, P_LED, P_WPM, P_X, P_RIT, P_RXOFF, P_XIT, P_TXOFF, P_VOL, P_SPAN, P_LEVEL, P_LO, P_EQB,
        P_MARK = P_EQB + 3, P_COUNT };
 _Static_assert(PARTS == P_COUNT, "PARTS");
 
@@ -702,8 +720,9 @@ _Static_assert(PARTS == P_COUNT, "PARTS");
 static const uint16_t marks[F_ALL][3] = {
     {PX + 47, PY + 19, 32}, {PX + 6, PY + 74, 147}, {PX + 8, PY + 86, 40}, {PX + 6, PY + 34, 36}, {PX + 52, PY + 86, 32},
     {PX + 90, PY + 86, 16}, {PX + 8, PY + 102, 70}, {PX + 82, PY + 102, 70}, {PX + 116, PY + 34, 34}, {PX + 44, PY + 34, 42},
-    {PX + 88, PY + 34, 26},
+    {PX + 88, PY + 34, 26}, {PX + 120, PY + 86, 28},
     {6, 127, 96}, {4, EQ_Y(0) + 19, 40}, {4, EQ_Y(1) + 19, 40}, {4, EQ_Y(2) + 19, 40},
+    {6, 127, 80}, {4, EQ_Y(0) + 19, 44}, {4, EQ_Y(1) + 19, 54}, {4, EQ_Y(2) + 19, 36},
 };
 
 static int shown = -1;  /* the screen on the display: -1 none yet, 0 main, 1 equaliser */
@@ -728,11 +747,11 @@ static void offset(unsigned slot, unsigned x, int32_t hz, enum field f)
     tft_cells(slot, x, PY + 88, 46, hz ? UI_F_OFF_ON : UI_F_OFF_OFF, UI_F_OFF_CUR, edited(f) ? off_char[ui.ocur] - 2u : TFT_NONE, 0, s);
 }
 
-/* The background under a box of the screen shown: the main one's, or the equaliser's. */
+/* The background under a box of the screen shown: the main one's, or the equaliser's or the LO setup's. */
 static void background(unsigned id, unsigned x, unsigned y, unsigned w, unsigned h, bool cover)
 {
-    const struct tft_pic *eq = &ui_pics[UI_EQ_BG];
-    if (ui.eq_screen && y >= LOW_Y && x < eq->w)
+    const struct tft_pic *eq = &ui_pics[ui.screen == SCR_LO ? UI_LO_BG : UI_EQ_BG];
+    if (ui.screen && y >= LOW_Y && x < eq->w)
         tft_img(id, x, y, w, h, eq->at + 2u * ((y - eq->y) * eq->w + x), eq->w, cover);
     else
         tft_img(id, x, y, w, h, UI_BG_OFFSET + 2u * (y * TFT_W + x), TFT_W, cover);
@@ -763,24 +782,48 @@ static void draw_eq(unsigned b, const struct settings *v)
     tft_cells(S_EQV + b, 136, y, 24, UI_F_EQV, UI_F_EQV_EDIT, edited(F_LOW + b) ? TFT_ALL : TFT_NONE, 2, s);
 }
 
+/* A value of the LO setup: the frequency (MHz, to the kHz), the output power, the reference. */
+static void draw_lo(unsigned b, const struct settings *v)
+{
+    static const char *const powers[LO_POWERS] = {"-4 dBm", "-1 dBm", "+2 dBm", "+5 dBm"};
+    char s[12];
+    unsigned inv = edited(F_LO_FREQ + b) ? TFT_ALL : TFT_NONE;
+    if (b == 0) {
+        uint32_t mhz = v->lo_khz / 1000;
+        char *e = put_digits(s, mhz, 4);
+        if (mhz < 1000)
+            s[0] = ' ';
+        *e++ = '.';
+        put_digits(e, v->lo_khz % 1000, 3);
+        if (inv == TFT_ALL)
+            inv = ui.lcur < 4 ? ui.lcur : ui.lcur + 1u; /* the digit under the cursor */
+    } else if (b == 1) {
+        put_text(s, powers[v->lo_power]);
+    } else {
+        unsigned mhz = lo_ref_mhz[v->lo_ref];
+        put_text(put_digits(s, mhz, mhz >= 100 ? 3 : 2), " MHz");
+    }
+    tft_cells(S_EQV + b, 56, EQ_Y(b), 100, UI_F_LOV, UI_F_LOV_EDIT, inv, 2, s);
+}
+
 static void draw(unsigned part)
 {
     const struct settings *v = ui.edit ? &ui.ed : &settings;
     char s[12];
-    if (ui.eq_screen && part > P_LOWER && part < P_EQB)
+    if (ui.screen && part > P_LOWER && part < P_EQB)
         return; /* the panel's fields: hidden under the equaliser (P_TEXT) */
     switch (part) {
     case P_TEXT:
         if (shown < 0)
             tft_img(S_BG, 0, 0, TFT_W, TFT_H, UI_BG_OFFSET, TFT_W, true);
-        if (shown != ui.eq_screen) { /* the other screen over the panel: what was on it goes */
+        if (shown != ui.screen) { /* the other screen over the panel: what was on it goes */
             for (unsigned i = S_MODE; i < S_NEEDLE; i++)
                 tft_hide(i);
             for (unsigned i = S_EQBAR; i <= S_MARK; i++)
                 tft_hide(i);
             marked = 0xFF;
         }
-        shown = ui.eq_screen;
+        shown = ui.screen;
         freq_text(v, freq_mhz, freq_rest);
         return;
     case P_LOWER:
@@ -849,12 +892,17 @@ static void draw(unsigned part)
         put_digits(put_text(s, "LVL "), ui.level, 1);
         tft_cells(S_LEVEL, PX + 88, PY + 23, 26, UI_F_INFO, UI_F_INFO_EDIT, edited(F_LEVEL) ? TFT_ALL : TFT_NONE, 1, s);
         return;
+    case P_LO:
+        pic(S_LO, UI_LO_0 + ui.lo_lock);
+        return;
     case P_MARK:
         mark();
         return;
     default:
-        if (ui.eq_screen)
+        if (ui.screen == SCR_EQ)
             draw_eq(part - P_EQB, v);
+        else if (ui.screen == SCR_LO)
+            draw_lo(part - P_EQB, v);
         return;
     }
 }
@@ -920,7 +968,7 @@ void panel_meter(float level)
         meter.slow = 0;
         float over = meter.peak - 54;
         unsigned i = over > 5 ? 9 + (unsigned)((over + 5) * 0.1f) : meter.peak < 0 ? 0 : (unsigned)(meter.peak * (1.0f / 6));
-        if (!ui.eq_screen) /* on the panel, under the equaliser */
+        if (!ui.screen) /* on the panel, under the equaliser */
             pic(S_SM, UI_S_0 + (i > 15 ? 15 : i > 9 && over <= 5 ? 9 : i));
     }
 }
@@ -979,6 +1027,12 @@ unsigned panel_tick(uint32_t in, enum panel_state state)
         ui.state = state;
         ui.dirty = true;
     }
+#if PANEL_TFT == 1
+    if (ui.lo_lock != (in >> PANEL_LO_LOCK & 1)) {
+        ui.lo_lock = in >> PANEL_LO_LOCK & 1;
+        ui.dirty = true;
+    }
+#endif
 
 #if !PANEL_TFT
     if (!oled_present())

@@ -19,6 +19,7 @@
 #define PANEL_K1 17 /* next / cursor right */
 #define PANEL_K2 15 /* previous / cursor left / cancel (back) */
 #define PANEL_K3 16 /* edit / confirm */
+#define PANEL_LO_LOCK 2 /* the ADF4351's MUXOUT, its lock detect (main.c): the LO field */
 
 /* The display, chosen at build time: 1 ILI9341 320x240 SPI TFT (make), 2 ILI9488 480x320 SPI TFT (make SCREEN=ili9488),
  * 0 SSD1306 / SH1106 OLED over I2C (make SCREEN=oled). */

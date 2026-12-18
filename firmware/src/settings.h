@@ -16,7 +16,16 @@ struct settings {
     uint8_t volume;   /* receive audio: 0 (off) .. VOL_MAX, 2 dB a step; VOL_DEFAULT is the level before there was a control */
     int32_t rx_off_hz; /* receive at dial + rx_off_hz (in every mode; e.g. corrects an LNB's error) */
     int32_t tx_off_hz; /* transmit at dial + tx_off_hz (in every mode) */
+    uint32_t lo_khz;   /* the ADF4351's frequency (main.c) */
+    uint8_t lo_power;  /* its output: 0 .. 3, -4, -1, +2, +5 dBm */
+    uint8_t lo_ref;    /* its reference: lo_ref_mhz[lo_ref] */
 };
+
+static const uint8_t lo_ref_mhz[] = {10, 20, 25, 26, 40, 50, 100};
+#define LO_REFS (sizeof(lo_ref_mhz) / sizeof(lo_ref_mhz[0]))
+#define LO_MIN_KHZ 35000u   /* the ADF4351's output range */
+#define LO_MAX_KHZ 4400000u
+#define LO_POWERS 4
 
 #define DIAL_MIN_HZ 2320000000u /* the 13 cm band as far as the transmitter reaches (TX_MIN_HZ); the band itself starts at 2300 MHz */
 #define DIAL_MAX_HZ 2450000000u

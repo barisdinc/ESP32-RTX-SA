@@ -121,7 +121,17 @@ with an instrumented build.
 | **12** | **RX/TX** out | high while transmitting, low while receiving: switches an external LNA and PA (or a sequencer) |
 | 48 and 38 | RGB LED | the board's own WS2812: green while receiving, red while transmitting (v1.0 boards and most copies use 48, v1.1 uses 38; both are driven) |
 | **1** | microphone **OUT** | ADC1 channel 0, 0 to 3.1 V |
+| **39** | ADF4351 **CLK** | the synthesiser, written at start-up (bit-banged) |
+| **40** | ADF4351 **DATA** | |
+| **41** | ADF4351 **LE** | |
+| **42** | ADF4351 **CE** | high: chip on (or tie CE to 3V3 on the board) |
+| **2** | ADF4351 **MUX** | its digital lock detect: low for 10 ms, and the synthesiser is written again (then not before 1 s) |
 | **18** | audio **out** | PWM, 156 kHz carrier: two RC low-pass stages (1 kΩ + 100 nF, then 10 kΩ + 10 nF) and a small amplifier to a speaker or headphones; with a single stage a class D amplifier (PAM8403) whistles, its switching beating with the carrier |
+
+**ADF4351.** An ADF4351 EVAL board with its own 25 MHz reference makes 1660.5 MHz on RFOUT A at +5 dBm (the VCO at
+3321 MHz divided by 2; INT 132, FRAC 21, MOD 25, the output muted until it locks). It is powered from its own input; the
+grounds are joined. The registers are a table in `firmware/src/main.c` (`adf_regs`). While receiving, a lost lock stops the
+run for the 0.4 ms the writing takes; the receiver then starts again. The board's lock LED shows the same lock detect.
 
 All inputs use the internal pull-ups and are active low. GPIO 12 floats for a few milliseconds after a reset: give the
 LNA / PA switch a 10 kΩ pull-down so that it starts in RX. GPIO 0, 3, 45 and 46 (strapping pins), 19 and 20 (USB) and 26–37

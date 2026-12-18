@@ -364,7 +364,7 @@ static unsigned reconfigure(bool retune)
     return ESP_RADIO_OK;
 }
 
-unsigned radio_init(void)
+COLD(radio_init) unsigned radio_init(void)
 {
     power_up_modem();
     if (!calibrate_phy())

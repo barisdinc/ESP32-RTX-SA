@@ -121,7 +121,17 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | **12** | **RX/TX** çıkışı | gönderirken high, alırken low: harici bir LNA ve PA'yı (veya bir sıralayıcıyı) anahtarlar |
 | 48 ve 38 | RGB LED | kartın kendi WS2812'si: dinlerken yeşil, gönderirken kırmızı (v1.0 kartlar ve çoğu kopya 48, v1.1 38 kullanır; ikisi birden sürülür) |
 | **1** | mikrofon **OUT** | ADC1 kanal 0, 0–3.1 V |
+| **39** | ADF4351 **CLK** | sentezleyici, açılışta yazılır (yazılımla sürülen seri hat) |
+| **40** | ADF4351 **DATA** | |
+| **41** | ADF4351 **LE** | |
+| **42** | ADF4351 **CE** | high: çip açık (veya karttaki CE'yi 3V3'e bağlayın) |
+| **2** | ADF4351 **MUX** | dijital kilit algılama: 10 ms low kalırsa sentezleyici yeniden yazılır (sonra 1 s içinde tekrar değil) |
 | **18** | ses **çıkışı** | PWM, 156 kHz taşıyıcı: iki RC alçak geçiren kat (1 kΩ + 100 nF, ardından 10 kΩ + 10 nF) ve küçük bir yükselteçle hoparlöre veya kulaklığa; tek katla D sınıfı bir yükselteç (PAM8403) ıslık çalar, anahtarlaması taşıyıcıyla vuru yapar |
+
+**ADF4351.** Kendi 25 MHz referansı olan bir ADF4351 EVAL kartı RFOUT A'dan +5 dBm'de 1660.5 MHz üretir (VCO 3321 MHz'de,
+2'ye bölünür; INT 132, FRAC 21, MOD 25, kilitlenene kadar çıkış susturulur). Kendi girişinden beslenir; topraklar ortaktır.
+Registerlar `firmware/src/main.c` içinde bir tablodur (`adf_regs`). Alırken kilit kaybolursa, yazma süren 0.4 ms için alma
+durur ve ardından yeniden başlar. Kartın kilit LED'i aynı kilit algılamayı gösterir.
 
 Bütün girişlerde dahili pull-up açıktır ve hepsi low'da aktiftir. GPIO 12 resetten sonra birkaç milisaniye boşta kalır:
 LNA / PA anahtarının RX'te başlaması için ona 10 kΩ'luk bir pull-down ekleyin. GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB) ve 26–37 (flash,

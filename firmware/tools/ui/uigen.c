@@ -286,7 +286,6 @@ static void background(void)
     badge(&c, PX + 7, PY + 5, 36, 13, "VFO A", &font_tiny, 22, 38, 58, 120, 155, 190);
     led_window(&c);
     gfx_text(&c, &font_tiny, PX + 92, PY + 84, "EQ", DIM, 0);
-    gfx_text(&c, &font_tiny, PX + 126, PY + 84, "AGC", 70, 76, 84, 0);
     lower_background(&c);
 }
 
@@ -386,6 +385,14 @@ static void pictures(void)
             snprintf(name, sizeof(name), "QO%s_%d", e ? "_EDIT" : "", on);
             sprite(name, PX + 8, PY + 75, 40, 11);
         }
+    /* LO: the ADF4351 not locked, locked */
+    for (int on = 0; on < 2; on++) {
+        fresh();
+        if (on) badge(&screen, PX + 120, PY + 75, 28, 11, "LO", &font_tiny, 40, 150, 70, 0, 20, 0);
+        else outline(&screen, PX + 120, PY + 75, 28, 11, "LO", &font_tiny, 66, 72, 82, 96, 104, 116);
+        snprintf(name, sizeof(name), "LO_%d", on);
+        sprite(name, PX + 120, PY + 75, 28, 11);
+    }
     /* RIT, XIT: off and on */
     for (int x = 0; x < 2; x++)
         for (int on = 0; on < 2; on++) {
@@ -405,6 +412,15 @@ static void pictures(void)
     for (int b = 0; b < 3; b++)
         gfx_text(&screen, &font_mid, 4, 160 + 30 * b, bands[b], TXT, 0);
     sprite("EQ_BG", 0, LOW_Y, MW, FB_H - LOW_Y);
+    /* the LO setup screen, likewise: its title and field names (the firmware draws the values) */
+    static const char *const lo_names[] = {"FREQ", "POWER", "REF"};
+    fresh();
+    gfx_fill(&screen, 0, LOW_Y, MW, FB_H - LOW_Y, rgb(LOW_BG));
+    gfx_text(&screen, &font_mid, 6, LOW_Y + 18, "LO SETUP", 230, 170, 80, 0);
+    gfx_text(&screen, &font_tiny, 6, LOW_Y + 32, "ADF4351, RF out A", 96, 104, 116, 0);
+    for (int b = 0; b < 3; b++)
+        gfx_text(&screen, &font_mid, 4, 160 + 30 * b, lo_names[b], TXT, 0);
+    sprite("LO_BG", 0, LOW_Y, MW, FB_H - LOW_Y);
 }
 
 /* ---- text cells --------------------------------------------------------------------------------------------------- */
@@ -505,6 +521,9 @@ static void text_fonts(void)
     /* equaliser levels */
     cells("EQV", &font_mid, " 0123456789", 18, 14, LOW_BG, TXT);
     cells("EQV_EDIT", &font_mid, " 0123456789", 18, 14, 255, 200, 90, DARK);
+    /* the LO setup's values */
+    cells("LOV", &font_mid, " 0123456789.-+dBmMHz", 18, 14, LOW_BG, TXT);
+    cells("LOV_EDIT", &font_mid, " 0123456789.-+dBmMHz", 18, 14, 255, 200, 90, DARK);
 }
 
 int main(int argc, char **argv)

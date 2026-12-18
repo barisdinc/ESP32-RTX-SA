@@ -67,6 +67,18 @@
  * have it on GPIO 48, v1.1 on GPIO 38; both are driven, so either lights. 0: no LED. */
 #define LED_GPIOS ((1u << (48 - 32)) | (1u << (38 - 32))) /* bits of GPIO 32 .. 53 */
 #define LED_LEVEL 24 /* brightness, 0 .. 255 */
+/* ADF4351 synthesiser (EVAL board): programmed at start-up to the LO of the settings (the panel's LO setup), after a save that
+ * changed it, and again when its MUXOUT, a digital lock detect, stays low ADF_UNLOCK_TICKS; then not before another second.
+ * The pull-up keeps an absent board "locked". */
+#define ADF_CLK_GPIO 39
+#define ADF_DATA_GPIO 40
+#define ADF_LE_GPIO 41
+#define ADF_CE_GPIO 42
+#define ADF_MUX_GPIO PANEL_LO_LOCK
+#define DEFAULT_LO_KHZ 1660500u
+#define DEFAULT_LO_POWER 0 /* -4 dBm */
+#define DEFAULT_LO_REF 2   /* 25 MHz, the EVAL board's */
+#define ADF_UNLOCK_TICKS (TICK_HZ / 100) /* 10 ms */
 
 #define SSB_CARRIER 0.0f /* the carrier's share of the peak envelope in USB and LSB (espdr-tx's default: 0.05) */
 /* SSB pauses: the weakest gain code is only 13-15 dB under the strongest, so a quiet envelope cannot go lower and leaves a carrier.
@@ -206,7 +218,7 @@ static void set_init_code(uint32_t code)
                               ADC_SAR1_INITIAL_CODE_LOW_ADDR_LSB, (uint8_t)code);
 }
 
-static void mic_init(void)
+COLD(mic_init) static void mic_init(void)
 {
     REG(GPIO_ENABLE_W1TC_REG) = 1u << MIC_GPIO;
     REG(PERIPHS_IO_MUX_GPIO0_U + 4 * MIC_GPIO) = PIN_FUNC_GPIO << MCU_SEL_S; /* no pulls, input buffer off */
@@ -444,6 +456,110 @@ static void thermal_tick(void)
     thermal_update();
 }
 
+/* ---- ADF4351 ------------------------------------------------------------------------------------------------------- */
+
+/* Registers 5 to 0, in the order they are written: adf_plan() makes them from the settings. */
+static uint32_t adf_regs[6];
+static struct {
+    uint32_t khz;
+    uint8_t power, ref;
+} adf_planned;
+static int adf_unlocked; /* ticks with MUXOUT low; negative after a programming: the second it waits */
+static bool adf_pending; /* the receiver stopped to program it */
+
+/* The registers for the settings' LO: the VCO (2.2 .. 4.4 GHz) divided by 1 .. 64, feedback from the VCO, the phase detector
+ * at the reference divided to at most 32 MHz; fractional-N with the MOD (2 .. 4095) that comes closest, integer-N when the
+ * frequency falls on a multiple of the phase detector's. RF out A only, muted until lock; MUXOUT and the LD pin show the lock. */
+COLD(adf_plan) static void adf_plan(void)
+{
+    uint32_t ref = lo_ref_mhz[settings.lo_ref] * 1000u, r = (ref + 31999u) / 32000u, pfd = ref / r, div = 0; /* kHz */
+    while ((settings.lo_khz << div) < 2200000u && div < 6)
+        div++;
+    uint32_t vco = settings.lo_khz << div, n = vco / pfd, rem = vco % pfd, frac = 0, mod = 2;
+    if (rem) {
+        float best = 2;
+        for (uint32_t m = 2; m < 4096; m++) {
+            uint32_t f = (rem * m + pfd / 2) / pfd;
+            float e = (float)f / (float)m - (float)rem / (float)pfd;
+            e = e < 0 ? -e : e;
+            if (f && f < m && e < best) {
+                best = e;
+                frac = f;
+                mod = m;
+                if (f * pfd == rem * m) /* exact */
+                    break;
+            }
+        }
+    }
+    bool integer = frac == 0, p89 = n >= 75; /* the 8/9 prescaler: INT 75 and up; 4/5 (VCO up to 3.6 GHz): 23 and up */
+    uint32_t band = (pfd + 124) / 125; /* the band select clock: at most 125 kHz */
+    adf_regs[0] = 1u << 22 | 3u << 19 | 5;                                                          /* R5: LD pin: lock */
+    adf_regs[1] = 1u << 23 | div << 20 | (band > 255 ? 255 : band) << 12 | 1u << 10 | 1u << 5 |
+                  (uint32_t)settings.lo_power << 3 | 4;                                             /* R4 */
+    adf_regs[2] = (integer ? 1u << 22 : 0) | 150u << 3 | 3;                                         /* R3: ABP 3 ns in integer-N */
+    adf_regs[3] = 6u << 26 | r << 14 | 7u << 9 | (integer ? 3u << 7 : 0) | 1u << 6 | 2; /* R2: MUXOUT lock, 2.5 mA, LDF, LDP */
+    adf_regs[4] = (uint32_t)p89 << 27 | 1u << 15 | mod << 3 | 1;                                   /* R1: phase 1 */
+    adf_regs[5] = n << 15 | frac << 3;                                                              /* R0 */
+    adf_planned.khz = settings.lo_khz;
+    adf_planned.power = settings.lo_power;
+    adf_planned.ref = settings.lo_ref;
+}
+
+/* All six registers, 32 bits each, most significant first; about 0.4 ms. */
+COLD(adf_write) static void adf_write(void)
+{
+    for (unsigned r = 0; r < 6; r++) {
+        for (int b = 31; b >= 0; b--) {
+            REG(adf_regs[r] >> b & 1 ? GPIO_OUT1_W1TS_REG : GPIO_OUT1_W1TC_REG) = 1u << (ADF_DATA_GPIO - 32);
+            delay_us(1);
+            REG(GPIO_OUT1_W1TS_REG) = 1u << (ADF_CLK_GPIO - 32);
+            delay_us(1);
+            REG(GPIO_OUT1_W1TC_REG) = 1u << (ADF_CLK_GPIO - 32);
+        }
+        delay_us(1);
+        REG(GPIO_OUT1_W1TS_REG) = 1u << (ADF_LE_GPIO - 32); /* the register takes the bits */
+        delay_us(1);
+        REG(GPIO_OUT1_W1TC_REG) = 1u << (ADF_LE_GPIO - 32);
+    }
+    adf_unlocked = ADF_UNLOCK_TICKS - (int)TICK_HZ;
+}
+
+static void input_pin(unsigned gpio);
+static void output_pin(unsigned gpio);
+
+/* After a save: written again if the LO changed. */
+COLD(adf_update) static void adf_update(void)
+{
+    if (adf_planned.khz != settings.lo_khz || adf_planned.power != settings.lo_power || adf_planned.ref != settings.lo_ref) {
+        adf_plan();
+        adf_write();
+    }
+}
+
+/* Pins, then the registers once the chip is on. */
+COLD(adf_init) static void adf_init(void)
+{
+    input_pin(ADF_MUX_GPIO);
+    output_pin(ADF_CLK_GPIO);
+    output_pin(ADF_DATA_GPIO);
+    output_pin(ADF_LE_GPIO);
+    output_pin(ADF_CE_GPIO);
+    REG(GPIO_OUT1_W1TS_REG) = 1u << (ADF_CE_GPIO - 32); /* chip enabled */
+    delay_us(1000);
+    adf_plan();
+    adf_write();
+}
+
+/* MUXOUT, from `in` (GPIO_IN_REG): true when it is time to program it again. */
+static bool adf_lost(uint32_t in)
+{
+    if (in >> ADF_MUX_GPIO & 1)
+        adf_unlocked = 0;
+    else if (++adf_unlocked == ADF_UNLOCK_TICKS)
+        return true;
+    return false;
+}
+
 /* ---- main loop ----------------------------------------------------------------------------------------------------- */
 
 static void input_pin(unsigned gpio)
@@ -535,7 +651,8 @@ static void rx_tick(void)
     /* A confirmed change is saved, and the receiver restarts with it (the mode filter is designed outside a run). */
     bool retune = (ev & PANEL_TUNE) && !(ev & PANEL_SAVE) && !rx_tune((int32_t)(corrected(rx_hz()) - rx_lo_hz), rx_mode());
     save_pending |= (ev & PANEL_SAVE) != 0;
-    if (ptt.down || paddle() || save_pending || retune) {
+    adf_pending |= adf_lost(in);
+    if (ptt.down || paddle() || save_pending || retune || adf_pending) {
 #if RX_DEBUG
         rx_debug_why[0] += ptt.down;
         rx_debug_why[1] += paddle();
@@ -575,7 +692,7 @@ void app_main(void)
 {
     static const struct settings defaults = {
         .dial_hz = DEFAULT_HZ, .mode = DEFAULT_MODE, .wpm = DEFAULT_WPM, .eq = {EQ_FLAT, EQ_FLAT, EQ_FLAT}, .thermal = 1,
-        .volume = VOL_DEFAULT};
+        .volume = VOL_DEFAULT, .lo_khz = DEFAULT_LO_KHZ, .lo_power = DEFAULT_LO_POWER, .lo_ref = DEFAULT_LO_REF};
     platform_init();
     settings_load(&defaults);
     radio_init();
@@ -583,6 +700,7 @@ void app_main(void)
     input_pin(DOT_GPIO);
     input_pin(DASH_GPIO);
     output_pin(TR_GPIO);
+    adf_init();
     for (unsigned g = 32; g < 54; g++)
         if (LED_GPIOS >> (g - 32) & 1)
             output_pin(g);
@@ -608,6 +726,11 @@ void app_main(void)
             if (save_pending) { /* with the receiver stopped: the flash erase blocks */
                 save_pending = false;
                 settings_save();
+                adf_update();
+            }
+            if (adf_pending) { /* with the receiver stopped: 0.4 ms would make the capture miss its banks */
+                adf_pending = false;
+                adf_write();
             }
             if (!ptt.down && !paddle())
                 receive();
@@ -653,6 +776,8 @@ void app_main(void)
             set_frequency(tx_hz());
         if (ev & PANEL_SAVE)
             save_pending = true;
+        if (adf_lost(in))
+            adf_write(); /* a late tick, as after a retune */
         if (!tuned && ++retry >= RETRY_TICKS) {
             retry = 0;
             set_frequency(tx_hz());
