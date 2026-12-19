@@ -128,9 +128,10 @@ frekansı değiştirir; CW taşıyıcıyı rampalarla açıp kapatır. Ölçüm 
 | **2** | ADF4351 **MUX** | dijital kilit algılama: 10 ms low kalırsa sentezleyici yeniden yazılır (sonra 1 s içinde tekrar değil) |
 | **18** | ses **çıkışı** | PWM, 156 kHz taşıyıcı: iki RC alçak geçiren kat (1 kΩ + 100 nF, ardından 10 kΩ + 10 nF) ve küçük bir yükselteçle hoparlöre veya kulaklığa; tek katla D sınıfı bir yükselteç (PAM8403) ıslık çalar, anahtarlaması taşıyıcıyla vuru yapar |
 
-**ADF4351.** Kendi 25 MHz referansı olan bir ADF4351 EVAL kartı RFOUT A'dan +5 dBm'de 1660.5 MHz üretir (VCO 3321 MHz'de,
+**ADF4351.** Kendi 25 MHz referansı olan bir ADF4351 EVAL kartı RFOUT A'dan varsayılan olarak −4 dBm'de 1660.5 MHz üretir (VCO 3321 MHz'de,
 2'ye bölünür; INT 132, FRAC 21, MOD 25, kilitlenene kadar çıkış susturulur). Kendi girişinden beslenir; topraklar ortaktır.
-Registerlar `firmware/src/main.c` içinde bir tablodur (`adf_regs`). Alırken kilit kaybolursa, yazma süren 0.4 ms için alma
+LO alanı LO ayar ekranını açar (ILI9341): frekans, çıkış gücü (−4, −1, +2, +5 dBm) ve referans
+(10–100 MHz), ayarlarla birlikte kaydedilir; registerları `firmware/src/main.c` içindeki `adf_plan()` bunlardan hesaplar. Alırken kilit kaybolursa, yazma süren 0.4 ms için alma
 durur ve ardından yeniden başlar. Kartın kilit LED'i aynı kilit algılamayı gösterir.
 
 Bütün girişlerde dahili pull-up açıktır ve hepsi low'da aktiftir. GPIO 12 resetten sonra birkaç milisaniye boşta kalır:

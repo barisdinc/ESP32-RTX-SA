@@ -128,9 +128,10 @@ with an instrumented build.
 | **2** | ADF4351 **MUX** | its digital lock detect: low for 10 ms, and the synthesiser is written again (then not before 1 s) |
 | **18** | audio **out** | PWM, 156 kHz carrier: two RC low-pass stages (1 kΩ + 100 nF, then 10 kΩ + 10 nF) and a small amplifier to a speaker or headphones; with a single stage a class D amplifier (PAM8403) whistles, its switching beating with the carrier |
 
-**ADF4351.** An ADF4351 EVAL board with its own 25 MHz reference makes 1660.5 MHz on RFOUT A at +5 dBm (the VCO at
+**ADF4351.** An ADF4351 EVAL board with its own 25 MHz reference makes 1660.5 MHz on RFOUT A at −4 dBm by default (the VCO at
 3321 MHz divided by 2; INT 132, FRAC 21, MOD 25, the output muted until it locks). It is powered from its own input; the
-grounds are joined. The registers are a table in `firmware/src/main.c` (`adf_regs`). While receiving, a lost lock stops the
+grounds are joined. The LO field opens the LO setup (ILI9341): frequency, output power (−4, −1, +2, +5 dBm) and reference
+(10 to 100 MHz), saved with the settings; `adf_plan()` in `firmware/src/main.c` makes the registers from them. While receiving, a lost lock stops the
 run for the 0.4 ms the writing takes; the receiver then starts again. The board's lock LED shows the same lock detect.
 
 All inputs use the internal pull-ups and are active low. GPIO 12 floats for a few milliseconds after a reset: give the
